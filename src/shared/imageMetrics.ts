@@ -82,8 +82,8 @@ export function parsePpmRgb24(buffer: Uint8Array): DecodedPpmFrame {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     throw new Error(`Invalid PPM dimensions: ${width}x${height}`);
   }
-  if (maxVal !== 255) {
-    throw new Error(`Unsupported PPM max value ${maxVal} (expected 255).`);
+  if (maxVal <= 0 || maxVal > 65535) {
+    throw new Error(`Unsupported PPM max value ${maxVal} (expected 1..65535).`);
   }
 
   // Exactly one whitespace byte separates the maxVal header token from raw binary pixels
@@ -92,17 +92,41 @@ export function parsePpmRgb24(buffer: Uint8Array): DecodedPpmFrame {
   }
   pos += 1;
 
-  const expectedBytes = width * height * 3;
+  const pixelCount = width * height;
+  const channelCount = pixelCount * 3;
+  const is16Bit = maxVal > 255;
+  const expectedBytes = is16Bit ? channelCount * 2 : channelCount;
   if (len - pos < expectedBytes) {
     throw new Error(
       `Truncated PPM pixel payload: expected ${expectedBytes} bytes, received ${len - pos}.`,
     );
   }
 
+  if (!is16Bit && maxVal === 255) {
+    return {
+      width,
+      height,
+      pixels: buffer.subarray(pos, pos + expectedBytes),
+    };
+  }
+
+  const pixels = new Uint8Array(channelCount);
+  if (is16Bit) {
+    for (let i = 0; i < channelCount; i += 1) {
+      const src = pos + i * 2;
+      const sample = (buffer[src] << 8) | buffer[src + 1];
+      pixels[i] = Math.min(255, Math.max(0, Math.round((sample * 255) / maxVal)));
+    }
+  } else {
+    for (let i = 0; i < channelCount; i += 1) {
+      pixels[i] = Math.min(255, Math.max(0, Math.round((buffer[pos + i] * 255) / maxVal)));
+    }
+  }
+
   return {
     width,
     height,
-    pixels: buffer.subarray(pos, pos + expectedBytes),
+    pixels,
   };
 }
 

@@ -53,7 +53,7 @@ function runFfmpegToBuffer(
         settled = true;
         reject(new Error('Preview render timed out.'));
       }
-    }, 15_000);
+    }, 45_000);
 
     child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
@@ -148,6 +148,8 @@ async function getOrExtractOriginalFrame(
       '1',
       '-vf',
       "scale='trunc(min(1280,iw)/2)*2':-2:flags=lanczos",
+      '-pix_fmt',
+      'rgb24',
       '-f',
       'image2pipe',
       '-vcodec',
@@ -180,6 +182,8 @@ async function getOrExtractOriginalFrame(
       pngPath,
       '-frames:v',
       '1',
+      '-pix_fmt',
+      'yuvj420p',
       '-f',
       'image2pipe',
       '-vcodec',
@@ -242,6 +246,8 @@ export async function renderPreviewPair(
       '1',
       '-vf',
       recipe.filterChain,
+      '-pix_fmt',
+      'yuvj420p',
       '-f',
       'image2pipe',
       '-vcodec',

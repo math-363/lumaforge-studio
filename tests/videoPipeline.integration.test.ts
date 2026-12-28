@@ -25,6 +25,7 @@ let defectiveVideoPath = '';
 let warmCastVideoPath = '';
 let flatColorVideoPath = '';
 let oddVideoPath = '';
+let tenbitVideoPath = '';
 let ffmpegPath = '';
 
 beforeAll(async () => {
@@ -34,6 +35,7 @@ beforeAll(async () => {
   warmCastVideoPath = path.join(tmpDir, 'warmcast-input.mp4');
   flatColorVideoPath = path.join(tmpDir, 'flatcolor-input.mp4');
   oddVideoPath = path.join(tmpDir, 'odd-dims.mkv');
+  tenbitVideoPath = path.join(tmpDir, 'tenbit-input.mkv');
 
   // Generate a 2s 640x360 synthetic clip intentionally degraded:
   // underexposed, washed-out contrast, desaturated, slightly soft, with audio track.
@@ -117,6 +119,24 @@ beforeAll(async () => {
       '-pix_fmt',
       'bgr0',
       oddVideoPath,
+    ],
+    { timeout: 20_000 },
+  );
+
+  // Generate a real 10-bit clip (yuv420p10le) matching iPhone HDR / ProRes / 10-bit camera inputs
+  await execFileAsync(
+    ffmpegPath,
+    [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=320x180:rate=15:duration=1',
+      '-c:v',
+      'ffv1',
+      '-pix_fmt',
+      'yuv420p10le',
+      tenbitVideoPath,
     ],
     { timeout: 20_000 },
   );
@@ -287,5 +307,42 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     const outProbe = await probeVideo(outputPath);
     expect(outProbe.width % 2).toBe(0);
     expect(outProbe.height % 2).toBe(0);
+  }, 45_000);
+
+  it('probes, analyzes, previews, and exports 10-bit video inputs without PPM bit-depth errors', async () => {
+    const probe = await probeVideo(tenbitVideoPath);
+    expect(probe.pixelFormat).toContain('10');
+
+    const metrics = await analyzeVideo(tenbitVideoPath, probe);
+    expect(metrics.sampleCount).toBeGreaterThanOrEqual(1);
+
+    const recipe = solveEnhancementRecipe(
+      metrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH),
+    );
+    const preview = await renderPreviewPair(tenbitVideoPath, 0.5, recipe);
+    expect(preview.originalDataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
+    expect(preview.enhancedDataUrl.startsWith('data:image/jpeg;base64,')).toBe(true);
+
+    const outputPath = path.join(tmpDir, 'tenbit-enhanced.mp4');
+    const res = await exportEnhancedVideo(
+      {
+        inputPath: tenbitVideoPath,
+        outputPath,
+        probe,
+        recipe,
+        quality: 'compact',
+        codec: 'h264',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+
+    expect(res.outputPath).toBe(outputPath);
+    const outProbe = await probeVideo(outputPath);
+    expect(outProbe.pixelFormat).toBe('yuv420p');
+    expect(outProbe.width).toBe(320);
+    expect(outProbe.height).toBe(180);
   }, 45_000);
 });

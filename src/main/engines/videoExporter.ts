@@ -174,6 +174,16 @@ function runSingleExportAttempt(
     }
 
     args.push(...plan.args, '-pix_fmt', 'yuv420p');
+    if (request.probe.isHdr) {
+      args.push(
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-colorspace',
+        'bt709',
+      );
+    }
     args.push(...buildAudioArgs(request.probe, request.outputPath));
 
     if (request.preserveMetadata) {

@@ -8,8 +8,13 @@ on:
         required: true
         type: string
       tag:
-        description: "Git tag to publish (e.g. v1.0.0)"
+        description: "Git tag to publish (e.g. v1.0.1)"
         required: true
+        type: string
+      release_notes:
+        description: "Optional custom release notes markdown"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -26,6 +31,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ inputs.run_id }}
           TAG: ${{ inputs.tag }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
         run: |
           rm -rf artifacts && mkdir -p artifacts
           gh run download "$RUN_ID" --repo "${GITHUB_REPOSITORY}" -D artifacts
@@ -34,23 +40,37 @@ jobs:
           echo "Found $COUNT installer files."
           test "$COUNT" -eq 4
 
-          NOTES=$(printf '%s\n' \
-            "Verified macOS **Intel (x64)** and **Apple Silicon (arm64)** builds of **LumaForge Studio** (ad-hoc signed, architecture-verified bundled FFmpeg/FFprobe, required filters verified, and hdiutil-verified .dmg & .zip installers)." \
-            "" \
-            "**Built from commit \`4e6cb9e\` (CI run \`${RUN_ID}\`):**" \
-            "- Typecheck & FFmpeg Video Pipeline Tests: Passed" \
-            "- Package (macOS Intel x64): Passed (\`x86_64\` app, \`ffmpeg\`, \`ffprobe\`, Rosetta execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
-            "- Package (macOS Apple Silicon arm64): Passed (\`arm64\` app, \`ffmpeg\`, \`ffprobe\`, native execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
-            "" \
-            "**Installing on macOS:**" \
-            "- **Intel Mac (x64):** Download \`LumaForge-Studio-1.0.0-mac-x64.dmg\` (or \`.zip\`)." \
-            "- **Apple Silicon Mac (arm64):** Download \`LumaForge-Studio-1.0.0-mac-arm64.dmg\` (or \`.zip\`)." \
-            "- Drag **LumaForge Studio.app** to **Applications**." \
-            "- On first launch (ad-hoc signed build), open **System Settings → Privacy & Security → Open Anyway**, or run: \`xattr -cr \"/Applications/LumaForge Studio.app\"\`." \
-          )
+          VERSION="${TAG#v}"
+          SHORT_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq '.head_sha[0:7]')
+
+          if [ -n "$CUSTOM_NOTES" ]; then
+            NOTES="$CUSTOM_NOTES"
+          else
+            NOTES=$(printf '%s\n' \
+              "Verified macOS **Intel (x64)** and **Apple Silicon (arm64)** builds of **LumaForge Studio ${TAG}** (ad-hoc signed, architecture-verified bundled FFmpeg/FFprobe, required filters verified, and hdiutil-verified .dmg & .zip installers)." \
+              "" \
+              "**What's new in ${TAG}:**" \
+              "- Fixed \`Unsupported PPM max value 65535\` when opening 10-bit / 12-bit / 16-bit HDR, iPhone Dolby Vision, and ProRes videos." \
+              "- Enforced explicit \`rgb24\` / \`yuvj420p\` pixel formats for frame analysis and preview rendering." \
+              "- Added Rec.709 color tags for SDR exports converted from HDR sources." \
+              "- Raised probe, analysis, and preview timeouts for multi-GB 4K/8K files and external drives." \
+              "" \
+              "**Built from commit \`${SHORT_SHA}\` (CI run \`${RUN_ID}\`):**" \
+              "- Typecheck & FFmpeg Video Pipeline Tests: Passed" \
+              "- Package (macOS Intel x64): Passed (\`x86_64\` app, \`ffmpeg\`, \`ffprobe\`, Rosetta execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+              "- Package (macOS Apple Silicon arm64): Passed (\`arm64\` app, \`ffmpeg\`, \`ffprobe\`, native execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+              "" \
+              "**Installing on macOS:**" \
+              "- **Intel Mac (x64):** Download \`LumaForge-Studio-${VERSION}-mac-x64.dmg\` (or \`.zip\`)." \
+              "- **Apple Silicon Mac (arm64):** Download \`LumaForge-Studio-${VERSION}-mac-arm64.dmg\` (or \`.zip\`)." \
+              "- Drag **LumaForge Studio.app** to **Applications**." \
+              "- On first launch (ad-hoc signed build), open **System Settings → Privacy & Security → Open Anyway**, or run: \`xattr -cr \"/Applications/LumaForge Studio.app\"\`." \
+            )
+          fi
 
           gh release create "$TAG" artifacts/*/*.dmg artifacts/*/*.zip \
             --repo "${GITHUB_REPOSITORY}" \
+            --target main \
             --title "LumaForge Studio ${TAG}" \
             --notes "$NOTES" \
             --latest || gh release upload "$TAG" artifacts/*/*.dmg artifacts/*/*.zip \

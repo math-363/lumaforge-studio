@@ -55,6 +55,19 @@ describe('parsePpmRgb24', () => {
     expect(decoded.pixels[8]).toBe(255);
   });
 
+  it('downsamples 16-bit big-endian P6 PPM buffers (maxVal 65535) to 8-bit RGB24', () => {
+    const header = Buffer.from('P6\n1 1\n65535\n', 'ascii');
+    const pixels = Buffer.from([
+      0xff, 0xff, // 65535 -> 255
+      0x00, 0x00, // 0 -> 0
+      0x80, 0x00, // 32768 -> 128
+    ]);
+    const decoded = parsePpmRgb24(Buffer.concat([header, pixels]));
+    expect(decoded.width).toBe(1);
+    expect(decoded.height).toBe(1);
+    expect(Array.from(decoded.pixels)).toEqual([255, 0, 128]);
+  });
+
   it('rejects unsupported PPM magic headers', () => {
     expect(() => parsePpmRgb24(Buffer.from('P3\n1 1\n255\n0 0 0\n'))).toThrow(/P6/);
   });

@@ -49,6 +49,8 @@ function extractPpmFrame(
       '1',
       '-vf',
       "scale='trunc(min(320,iw)/2)*2':-2:flags=area",
+      '-pix_fmt',
+      'rgb24',
       '-f',
       'image2pipe',
       '-vcodec',
@@ -67,7 +69,7 @@ function extractPpmFrame(
         settled = true;
         reject(new Error('Frame analysis timed out.'));
       }
-    }, 15_000);
+    }, 45_000);
 
     child.stdout.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk));

@@ -1,7 +1,7 @@
 {
   "name": "lumaforge-studio",
   "productName": "LumaForge Studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "One-click automatic video picture quality enhancer for macOS (Intel x64 & Apple Silicon arm64) featuring adaptive color, lighting, contrast, clarity, sharpness, and noise reduction.",
   "author": "Mosaic Systems",
   "license": "SEE LICENSE IN LICENSE",

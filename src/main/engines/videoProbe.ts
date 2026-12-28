@@ -83,7 +83,7 @@ export async function probeVideo(filePath: string): Promise<VideoProbeInfo> {
         '-show_streams',
         filePath,
       ],
-      { timeout: 15_000, maxBuffer: 16 * 1024 * 1024 },
+      { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
     );
     stdout = result.stdout;
   } catch (err) {
