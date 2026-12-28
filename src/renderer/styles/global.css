@@ -1062,6 +1062,54 @@ select {
   color: var(--text-muted);
 }
 
+/* One-Click Studio Look Modes */
+.preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 560;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.preset-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.preset-chip.active {
+  border-color: var(--accent-secondary);
+  background: rgba(59, 176, 206, 0.14);
+  color: var(--text-primary);
+  font-weight: 620;
+}
+
+.preset-chip.is-supercharge.active {
+  border-color: var(--accent-primary);
+  background: linear-gradient(135deg, rgba(226, 164, 52, 0.22), rgba(59, 176, 206, 0.14));
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px rgba(226, 164, 52, 0.18);
+}
+
+.preset-chip:focus-visible {
+  outline: 2px solid var(--accent-secondary);
+  outline-offset: 2px;
+}
+
 /* Native collapsible Fine-Tune & Export Options drawer */
 .options-drawer {
   border-top: 1px solid var(--border-subtle);
@@ -1104,7 +1152,7 @@ select {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   display: grid;
-  grid-template-columns: 1.2fr 1.5fr;
+  grid-template-columns: 1fr 1.8fr;
   gap: 16px;
 }
 
@@ -1147,7 +1195,7 @@ select {
 
 .export-fields-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
 }
@@ -1320,6 +1368,9 @@ select {
 @media (max-width: 900px) {
   .options-body {
     grid-template-columns: 1fr;
+  }
+  .export-fields-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .deck-main-row {
     flex-direction: column;

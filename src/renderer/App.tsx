@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import {
+  DEFAULT_PRESET,
   DEFAULT_STRENGTH,
   createDefaultEnhancementSettings,
   solveEnhancementRecipe,
@@ -8,6 +9,7 @@ import {
 import { isSupportedVideoFile, suggestEnhancedOutputPath } from '../shared/formats';
 import type {
   EnhancementPillarKey,
+  EnhancementPreset,
   ExportCodec,
   ExportProgressEvent,
   ExportQuality,
@@ -16,6 +18,7 @@ import type {
   PreviewFrameResult,
   ThemePreference,
   ToolStatusReport,
+  UpscaleTarget,
   VideoProbeInfo,
   VideoVisualMetrics,
 } from '../shared/types';
@@ -55,11 +58,13 @@ export const App: React.FC = () => {
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(0);
 
   const [strength, setStrength] = useState<number>(DEFAULT_STRENGTH);
+  const [preset, setPreset] = useState<EnhancementPreset>(DEFAULT_PRESET);
   const [enabledPillars, setEnabledPillars] = useState<Record<EnhancementPillarKey, boolean>>(
     DEFAULT_ENABLED_PILLARS,
   );
   const [quality, setQuality] = useState<ExportQuality>('balanced');
   const [codec, setCodec] = useState<ExportCodec>('h264');
+  const [upscale, setUpscale] = useState<UpscaleTarget>('original');
   const [hardwareAcceleration, setHardwareAcceleration] =
     useState<HardwareAccelerationMode>('auto');
   const [preserveMetadata, setPreserveMetadata] = useState<boolean>(true);
@@ -115,10 +120,10 @@ export const App: React.FC = () => {
 
   const recipe = useMemo(() => {
     if (!metrics) return null;
-    const settings = createDefaultEnhancementSettings(strength);
+    const settings = createDefaultEnhancementSettings(strength, preset);
     settings.overrides.enabled = enabledPillars;
     return solveEnhancementRecipe(metrics, settings);
-  }, [metrics, strength, enabledPillars]);
+  }, [metrics, strength, preset, enabledPillars]);
 
   const loadVideoFile = useCallback(
     async (filePath: string) => {
@@ -143,6 +148,8 @@ export const App: React.FC = () => {
         setPreview(analyzed.preview);
         setCurrentTimeSec(analyzed.preview.timestampSec);
         setStrength(DEFAULT_STRENGTH);
+        setPreset(DEFAULT_PRESET);
+        setUpscale('original');
         setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
         if (analyzed.probe.isHdr) {
           pushToast(
@@ -168,7 +175,7 @@ export const App: React.FC = () => {
     }
   }, [isAnalyzing, exportProgress, loadVideoFile]);
 
-  // Debounced live preview update whenever strength, enabled modules, or scrubber timestamp change
+  // Debounced live preview update whenever strength, look mode, enabled modules, or scrubber timestamp change
   useEffect(() => {
     if (!probe || !recipe) return;
 
@@ -237,6 +244,7 @@ export const App: React.FC = () => {
         recipe,
         quality,
         codec,
+        upscale,
         hardwareAcceleration,
         preserveMetadata,
       });
@@ -251,7 +259,7 @@ export const App: React.FC = () => {
       const message = err instanceof Error ? err.message : String(err);
       pushToast('error', `Export failed: ${message}`);
     }
-  }, [probe, recipe, codec, quality, hardwareAcceleration, preserveMetadata, exportProgress, pushToast]);
+  }, [probe, recipe, codec, quality, upscale, hardwareAcceleration, preserveMetadata, exportProgress, pushToast]);
 
   const handleCancelExport = useCallback(async () => {
     await window.lumaForge.cancelExport();
@@ -263,6 +271,7 @@ export const App: React.FC = () => {
 
   const handleResetAuto = useCallback(() => {
     setStrength(DEFAULT_STRENGTH);
+    setPreset(DEFAULT_PRESET);
     setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
   }, []);
 
@@ -274,6 +283,8 @@ export const App: React.FC = () => {
     setPreview(null);
     setCurrentTimeSec(0);
     setStrength(DEFAULT_STRENGTH);
+    setPreset(DEFAULT_PRESET);
+    setUpscale('original');
     setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
   }, []);
 
@@ -384,18 +395,22 @@ export const App: React.FC = () => {
             <EnhancementDeck
               recipe={recipe}
               strength={strength}
+              preset={preset}
               enabledPillars={enabledPillars}
               quality={quality}
               codec={codec}
+              upscale={upscale}
               hardwareAcceleration={hardwareAcceleration}
               preserveMetadata={preserveMetadata}
               isExporting={Boolean(exportProgress)}
               canUseHardwareAccel={canUseHardwareAccel}
               onStrengthChange={setStrength}
+              onPresetChange={setPreset}
               onResetAuto={handleResetAuto}
               onTogglePillar={handleTogglePillar}
               onQualityChange={setQuality}
               onCodecChange={setCodec}
+              onUpscaleChange={setUpscale}
               onHardwareAccelChange={setHardwareAcceleration}
               onPreserveMetadataChange={setPreserveMetadata}
               onExport={() => void handleExport()}

@@ -1,29 +1,39 @@
 import React from 'react';
-import { ChevronRight, Download, Sparkles } from 'lucide-react';
-import { DEFAULT_STRENGTH } from '../../shared/enhancementRecipe';
+import { ChevronRight, Download, Sparkles, Zap } from 'lucide-react';
+import {
+  DEFAULT_PRESET,
+  DEFAULT_STRENGTH,
+  ENHANCEMENT_PRESETS,
+} from '../../shared/enhancementRecipe';
 import type {
   EnhancementPillarKey,
+  EnhancementPreset,
   EnhancementRecipe,
   ExportCodec,
   ExportQuality,
   HardwareAccelerationMode,
+  UpscaleTarget,
 } from '../../shared/types';
 
 interface EnhancementDeckProps {
   recipe: EnhancementRecipe;
   strength: number;
+  preset: EnhancementPreset;
   enabledPillars: Record<EnhancementPillarKey, boolean>;
   quality: ExportQuality;
   codec: ExportCodec;
+  upscale: UpscaleTarget;
   hardwareAcceleration: HardwareAccelerationMode;
   preserveMetadata: boolean;
   isExporting: boolean;
   canUseHardwareAccel: boolean;
   onStrengthChange: (strength: number) => void;
+  onPresetChange: (preset: EnhancementPreset) => void;
   onResetAuto: () => void;
   onTogglePillar: (pillar: EnhancementPillarKey) => void;
   onQualityChange: (quality: ExportQuality) => void;
   onCodecChange: (codec: ExportCodec) => void;
+  onUpscaleChange: (upscale: UpscaleTarget) => void;
   onHardwareAccelChange: (mode: HardwareAccelerationMode) => void;
   onPreserveMetadataChange: (preserve: boolean) => void;
   onExport: () => void;
@@ -41,24 +51,32 @@ const PILLAR_LABELS: Array<{ key: EnhancementPillarKey; label: string }> = [
 export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
   recipe,
   strength,
+  preset,
   enabledPillars,
   quality,
   codec,
+  upscale,
   hardwareAcceleration,
   preserveMetadata,
   isExporting,
   canUseHardwareAccel,
   onStrengthChange,
+  onPresetChange,
   onResetAuto,
   onTogglePillar,
   onQualityChange,
   onCodecChange,
+  onUpscaleChange,
   onHardwareAccelChange,
   onPreserveMetadataChange,
   onExport,
 }) => {
   const anyDisabled = PILLAR_LABELS.some((p) => !enabledPillars[p.key]);
-  const isModified = strength !== DEFAULT_STRENGTH || anyDisabled;
+  const isModified =
+    strength !== DEFAULT_STRENGTH || preset !== DEFAULT_PRESET || anyDisabled;
+
+  const upscaleSuffix =
+    upscale === '4k' ? ' · 4K Upscale' : upscale === '1080p' ? ' · 1080p Upscale' : '';
 
   return (
     <section className="enhancement-deck" aria-label="Enhancement controls">
@@ -80,6 +98,25 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
             ))}
           </div>
         </div>
+      </div>
+
+      <div className="preset-strip" role="group" aria-label="Enhancement look modes">
+        {ENHANCEMENT_PRESETS.map((item) => {
+          const active = preset === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`preset-chip${active ? ' active' : ''}${item.key === 'supercharge' ? ' is-supercharge' : ''}`}
+              aria-pressed={active}
+              title={item.shortDesc}
+              onClick={() => onPresetChange(item.key)}
+            >
+              {item.key === 'supercharge' && <Zap size={12} aria-hidden="true" />}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="deck-main-row">
@@ -140,6 +177,7 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
           <span className="export-meta-caption">
             MP4 · {codec === 'hevc' ? 'HEVC (H.265)' : 'H.264'} ·{' '}
             {quality === 'compact' ? 'Compact' : quality === 'maximum' ? 'Maximum' : 'Balanced'}
+            {upscaleSuffix}
           </span>
         </div>
       </div>
@@ -196,6 +234,19 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
                 >
                   <option value="h264">H.264 (Best Compatibility)</option>
                   <option value="hevc">HEVC / H.265 (Smaller Files)</option>
+                </select>
+              </label>
+
+              <label className="field-label">
+                Upscale
+                <select
+                  className="field-select"
+                  value={upscale}
+                  onChange={(e) => onUpscaleChange(e.target.value as UpscaleTarget)}
+                >
+                  <option value="original">Original Size</option>
+                  <option value="1080p">1080p HD (Lanczos)</option>
+                  <option value="4k">4K UHD (Lanczos)</option>
                 </select>
               </label>
 

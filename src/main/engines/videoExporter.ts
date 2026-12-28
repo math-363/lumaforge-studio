@@ -1,7 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { buildFfmpegFilterChain } from '../../shared/filterGraph';
+import {
+  buildFfmpegFilterChain,
+  computeOutputDimensions,
+} from '../../shared/filterGraph';
 import type {
   EncoderAvailability,
   ExportCodec,
@@ -9,6 +12,7 @@ import type {
   ExportQuality,
   ExportRequest,
   ExportResult,
+  UpscaleTarget,
   VideoProbeInfo,
 } from '../../shared/types';
 import { detectAvailableEncoders, requireMediaToolPath } from './toolResolver';
@@ -40,8 +44,10 @@ function computeTargetBitrateKbps(
   probe: VideoProbeInfo,
   codec: ExportCodec,
   quality: ExportQuality,
+  upscale: UpscaleTarget,
 ): number {
-  const pixels = Math.max(1, probe.width * probe.height);
+  const outDims = computeOutputDimensions(probe.width, probe.height, upscale);
+  const pixels = Math.max(1, outDims.width * outDims.height);
   const fpsFactor = Math.max(0.75, Math.min(2.0, (probe.fps || 30) / 30));
   const codecFactor = codec === 'hevc' ? 0.68 : 1.0;
 
@@ -53,7 +59,7 @@ function computeTargetBitrateKbps(
   const sourceKbps = probe.bitrateBps ? Math.round((probe.bitrateBps * codecFactor) / 1000) : 0;
 
   let target = estimatedKbps;
-  if (sourceKbps > 0) {
+  if (sourceKbps > 0 && !outDims.didUpscale) {
     const multiplier = quality === 'compact' ? 0.85 : quality === 'maximum' ? 1.65 : 1.2;
     target = Math.max(estimatedKbps * 0.65, Math.min(estimatedKbps * 1.45, sourceKbps * multiplier));
   }
@@ -73,14 +79,14 @@ function buildEncoderPlan(
   encoders: EncoderAvailability,
   forceSoftware: boolean,
 ): EncoderPlan {
-  const { codec, quality, probe, hardwareAcceleration } = request;
+  const { codec, quality, probe, upscale, hardwareAcceleration } = request;
   const allowHw =
     !forceSoftware &&
     hardwareAcceleration === 'auto' &&
     process.platform === 'darwin';
 
   if (allowHw && codec === 'hevc' && encoders.hevcVideoToolbox) {
-    const kbps = computeTargetBitrateKbps(probe, codec, quality);
+    const kbps = computeTargetBitrateKbps(probe, codec, quality, upscale);
     return {
       encoder: 'hevc_videotoolbox',
       label: 'Apple VideoToolbox HEVC',
@@ -99,7 +105,7 @@ function buildEncoderPlan(
   }
 
   if (allowHw && codec === 'h264' && encoders.h264VideoToolbox) {
-    const kbps = computeTargetBitrateKbps(probe, codec, quality);
+    const kbps = computeTargetBitrateKbps(probe, codec, quality, upscale);
     return {
       encoder: 'h264_videotoolbox',
       label: 'Apple VideoToolbox H.264',
@@ -158,6 +164,9 @@ function runSingleExportAttempt(
       request.probe.width % 2 !== 0 || request.probe.height % 2 !== 0;
     const filterChain = buildFfmpegFilterChain(request.recipe.params, {
       ensureEvenDimensions: needsEvenDims,
+      upscale: request.upscale,
+      sourceWidth: request.probe.width,
+      sourceHeight: request.probe.height,
     });
 
     const args: string[] = [

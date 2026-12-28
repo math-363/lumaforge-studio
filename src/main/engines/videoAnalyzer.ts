@@ -130,5 +130,8 @@ export async function analyzeVideo(
     successfulTimestamps.push(0);
   }
 
-  return aggregateFrameMetrics(frameMetrics, successfulTimestamps);
+  return {
+    ...aggregateFrameMetrics(frameMetrics, successfulTimestamps),
+    isHdr: probe.isHdr,
+  };
 }

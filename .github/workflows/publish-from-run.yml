@@ -57,8 +57,8 @@ jobs:
               "" \
               "**Built from commit \`${SHORT_SHA}\` (CI run \`${RUN_ID}\`):**" \
               "- Typecheck & FFmpeg Video Pipeline Tests: Passed" \
-              "- Package (macOS Intel x64): Passed (\`x86_64\` app, \`ffmpeg\`, \`ffprobe\`, Rosetta execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
-              "- Package (macOS Apple Silicon arm64): Passed (\`arm64\` app, \`ffmpeg\`, \`ffprobe\`, native execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+              "- Package (macOS Intel x64): Passed (\`x86_64\` app, \`ffmpeg\`, \`ffprobe\`, Rosetta execution + 8 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+              "- Package (macOS Apple Silicon arm64): Passed (\`arm64\` app, \`ffmpeg\`, \`ffprobe\`, native execution + 8 required filters, \`codesign\`, \`hdiutil\` DMG)" \
               "" \
               "**Installing on macOS:**" \
               "- **Intel Mac (x64):** Download \`LumaForge-Studio-${VERSION}-mac-x64.dmg\` (or \`.zip\`)." \

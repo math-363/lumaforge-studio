@@ -190,6 +190,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
         recipe,
         quality: 'balanced',
         codec: 'h264',
+        upscale: 'original',
         hardwareAcceleration: 'software',
         preserveMetadata: true,
       },
@@ -234,6 +235,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
         recipe,
         quality: 'compact',
         codec: 'h264',
+        upscale: 'original',
         hardwareAcceleration: 'software',
         preserveMetadata: true,
       },
@@ -266,6 +268,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
         recipe,
         quality: 'balanced',
         codec: 'h264',
+        upscale: 'original',
         hardwareAcceleration: 'software',
         preserveMetadata: true,
       },
@@ -297,6 +300,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
         recipe,
         quality: 'compact',
         codec: 'h264',
+        upscale: 'original',
         hardwareAcceleration: 'software',
         preserveMetadata: true,
       },
@@ -333,6 +337,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
         recipe,
         quality: 'compact',
         codec: 'h264',
+        upscale: 'original',
         hardwareAcceleration: 'software',
         preserveMetadata: true,
       },
@@ -345,4 +350,87 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     expect(outProbe.width).toBe(320);
     expect(outProbe.height).toBe(180);
   }, 45_000);
+
+  it('delivers stronger dynamic range and sharpness in Supercharge vs Natural Pro mode', async () => {
+    const probe = await probeVideo(defectiveVideoPath);
+    const beforeMetrics = await analyzeVideo(defectiveVideoPath, probe);
+
+    const superRecipe = solveEnhancementRecipe(
+      beforeMetrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH, 'supercharge'),
+    );
+    const natRecipe = solveEnhancementRecipe(
+      beforeMetrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH, 'natural'),
+    );
+
+    const superOut = path.join(tmpDir, 'supercharge-out.mp4');
+    const natOut = path.join(tmpDir, 'natural-out.mp4');
+
+    await exportEnhancedVideo(
+      {
+        inputPath: defectiveVideoPath,
+        outputPath: superOut,
+        probe,
+        recipe: superRecipe,
+        quality: 'compact',
+        codec: 'h264',
+        upscale: 'original',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+    await exportEnhancedVideo(
+      {
+        inputPath: defectiveVideoPath,
+        outputPath: natOut,
+        probe,
+        recipe: natRecipe,
+        quality: 'compact',
+        codec: 'h264',
+        upscale: 'original',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+
+    const superMetrics = await analyzeVideo(superOut, await probeVideo(superOut));
+    const natMetrics = await analyzeVideo(natOut, await probeVideo(natOut));
+
+    expect(superMetrics.dynamicRange).toBeGreaterThanOrEqual(natMetrics.dynamicRange);
+    expect(superMetrics.edgeSharpness).toBeGreaterThan(natMetrics.edgeSharpness);
+  }, 60_000);
+
+  it('upscales smaller video cleanly to 1920x1080 with Lanczos when upscale is set to 1080p', async () => {
+    const probe = await probeVideo(flatColorVideoPath);
+    expect(probe.width).toBe(320);
+    expect(probe.height).toBe(180);
+
+    const metrics = await analyzeVideo(flatColorVideoPath, probe);
+    const recipe = solveEnhancementRecipe(
+      metrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH, 'supercharge'),
+    );
+    const outputPath = path.join(tmpDir, 'upscaled-1080p.mp4');
+    await exportEnhancedVideo(
+      {
+        inputPath: flatColorVideoPath,
+        outputPath,
+        probe,
+        recipe,
+        quality: 'compact',
+        codec: 'h264',
+        upscale: '1080p',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+
+    const outProbe = await probeVideo(outputPath);
+    expect(outProbe.width).toBe(1920);
+    expect(outProbe.height).toBe(1080);
+  }, 60_000);
 });

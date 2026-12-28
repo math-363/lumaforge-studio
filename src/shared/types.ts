@@ -6,6 +6,9 @@ export type EnhancementPillarKey =
   | 'sharpness'
   | 'denoise';
 
+export type EnhancementPreset = 'supercharge' | 'natural' | 'cinema' | 'lowlight';
+export type UpscaleTarget = 'original' | '1080p' | '4k';
+
 export type ExportQuality = 'compact' | 'balanced' | 'maximum';
 export type ExportCodec = 'h264' | 'hevc';
 export type HardwareAccelerationMode = 'auto' | 'software';
@@ -60,6 +63,7 @@ export interface FrameVisualMetrics {
 export interface VideoVisualMetrics extends FrameVisualMetrics {
   sampleCount: number;
   sampleTimestampsSec: number[];
+  isHdr?: boolean;
 }
 
 export interface EnhancementOverrides {
@@ -70,15 +74,16 @@ export interface EnhancementOverrides {
 export interface EnhancementSettings {
   /** Overall enhancement intensity from 0 (original passthrough) to 100 (maximum). */
   strength: number;
+  preset: EnhancementPreset;
   overrides: EnhancementOverrides;
 }
 
 export interface CurveControlPoints {
-  y0: number;
-  y25: number;
+  xBlack: number;
+  y22: number;
   y50: number;
-  y75: number;
-  y1: number;
+  y78: number;
+  xWhite: number;
 }
 
 export interface ComputedFilterParams {
@@ -88,6 +93,7 @@ export interface ComputedFilterParams {
     lumaTemporal: number;
     chromaTemporal: number;
   };
+  deband: number;
   eq: {
     brightness: number;
     contrast: number;
@@ -96,6 +102,9 @@ export interface ComputedFilterParams {
   };
   curves: CurveControlPoints;
   colorbalance: {
+    rs: number;
+    gs: number;
+    bs: number;
     rm: number;
     gm: number;
     bm: number;
@@ -105,6 +114,7 @@ export interface ComputedFilterParams {
   };
   vibrance: number;
   clarity: number;
+  microDetail: number;
   sharpness: number;
 }
 
@@ -149,6 +159,7 @@ export interface ExportRequest {
   recipe: EnhancementRecipe;
   quality: ExportQuality;
   codec: ExportCodec;
+  upscale: UpscaleTarget;
   hardwareAcceleration: HardwareAccelerationMode;
   preserveMetadata: boolean;
 }

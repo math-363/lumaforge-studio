@@ -1,4 +1,4 @@
-import type { ComputedFilterParams, CurveControlPoints } from './types';
+import type { ComputedFilterParams, CurveControlPoints, UpscaleTarget } from './types';
 
 function clamp(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return min;
@@ -17,46 +17,111 @@ export function formatFilterNum(value: number, decimals = 4): string {
 }
 
 export function sanitizeCurves(curves: CurveControlPoints): CurveControlPoints {
-  const y0 = clamp(curves.y0, 0, 0.25);
-  const y25 = clamp(Math.max(y0 + 0.01, curves.y25), 0, 0.65);
-  const y50 = clamp(Math.max(y25 + 0.01, curves.y50), 0.15, 0.85);
-  const y75 = clamp(Math.max(y50 + 0.01, curves.y75), 0.35, 0.99);
-  const y1 = clamp(Math.max(y75 + 0.005, curves.y1), 0.75, 1);
-  return { y0, y25, y50, y75, y1 };
+  const xBlack = clamp(curves.xBlack, 0, 0.14);
+  const xWhite = clamp(curves.xWhite, 0.86, 1);
+  const y22 = clamp(curves.y22, 0.04, 0.55);
+  const y50 = clamp(Math.max(y22 + 0.04, curves.y50), 0.18, 0.82);
+  const y78 = clamp(Math.max(y50 + 0.04, curves.y78), 0.45, 0.97);
+  return { xBlack, y22, y50, y78, xWhite };
 }
 
 function isCurvesIdentity(c: CurveControlPoints): boolean {
   const eps = 0.003;
   return (
-    Math.abs(c.y0 - 0) < eps &&
-    Math.abs(c.y25 - 0.25) < eps &&
+    c.xBlack < eps &&
+    Math.abs(c.xWhite - 1) < eps &&
+    Math.abs(c.y22 - 0.22) < eps &&
     Math.abs(c.y50 - 0.5) < eps &&
-    Math.abs(c.y75 - 0.75) < eps &&
-    Math.abs(c.y1 - 1) < eps
+    Math.abs(c.y78 - 0.78) < eps
   );
+}
+
+export interface OutputDimensions {
+  width: number;
+  height: number;
+  didUpscale: boolean;
+}
+
+/**
+ * Computes aspect-preserving even output dimensions for optional smart Lanczos upscaling.
+ * Never downscales videos that already meet or exceed the requested target resolution.
+ */
+export function computeOutputDimensions(
+  sourceWidth: number,
+  sourceHeight: number,
+  upscale: UpscaleTarget = 'original',
+): OutputDimensions {
+  const w = Math.max(2, Math.round(sourceWidth));
+  const h = Math.max(2, Math.round(sourceHeight));
+
+  if (upscale === 'original') {
+    return { width: w, height: h, didUpscale: false };
+  }
+
+  const targetLong = upscale === '4k' ? 3840 : 1920;
+  if (w >= h) {
+    if (w >= targetLong) {
+      return { width: w, height: h, didUpscale: false };
+    }
+    const factor = targetLong / w;
+    return {
+      width: targetLong,
+      height: Math.max(2, Math.round((h * factor) / 2) * 2),
+      didUpscale: true,
+    };
+  }
+
+  if (h >= targetLong) {
+    return { width: w, height: h, didUpscale: false };
+  }
+  const factor = targetLong / h;
+  return {
+    width: Math.max(2, Math.round((w * factor) / 2) * 2),
+    height: targetLong,
+    didUpscale: true,
+  };
 }
 
 export interface BuildFilterChainOptions {
   ensureEvenDimensions?: boolean;
   maxWidth?: number;
+  upscale?: UpscaleTarget;
+  sourceWidth?: number;
+  sourceHeight?: number;
 }
 
 /**
- * Assembles a syntax-safe FFmpeg filtergraph minimizing YUV <-> RGB conversions:
- * Scale -> format=yuv420p -> hqdn3d -> eq -> [curves -> colorbalance -> vibrance] ->
- * format=yuv420p (only when needed) -> unsharp (clarity) -> cas (sharpness).
+ * Assembles a syntax-safe, studio-grade FFmpeg filtergraph minimizing YUV <-> RGB conversions:
+ * format=yuv420p -> hqdn3d -> deband -> [optional upscale/even scale] -> eq ->
+ * [6-point levels+S-curve -> colorbalance (S/M/H) -> vibrance] ->
+ * format=yuv420p (only when needed) -> unsharp 19x19 (clarity) -> unsharp 5x5 (detail) -> cas (sharpness).
  */
 export function buildFfmpegFilterChain(
   params: ComputedFilterParams,
   options: BuildFilterChainOptions = {},
 ): string {
-  const stages: string[] = [];
-
+  let scaleFilter = '';
   if (options.maxWidth && options.maxWidth > 0) {
     const maxW = Math.round(options.maxWidth);
-    stages.push(`scale='min(${maxW},iw)':-2:flags=lanczos`);
+    scaleFilter = `scale='trunc(min(${maxW},iw)/2)*2':-2:flags=lanczos`;
+  } else if (
+    options.upscale &&
+    options.upscale !== 'original' &&
+    options.sourceWidth &&
+    options.sourceHeight
+  ) {
+    const dims = computeOutputDimensions(
+      options.sourceWidth,
+      options.sourceHeight,
+      options.upscale,
+    );
+    if (dims.didUpscale) {
+      scaleFilter = `scale=${dims.width}:${dims.height}:flags=lanczos+accurate_rnd+full_chroma_int`;
+    } else if (options.ensureEvenDimensions) {
+      scaleFilter = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
+    }
   } else if (options.ensureEvenDimensions) {
-    stages.push('scale=trunc(iw/2)*2:trunc(ih/2)*2');
+    scaleFilter = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
   }
 
   const hasDenoise =
@@ -64,6 +129,8 @@ export function buildFfmpegFilterChain(
     params.denoise.chromaSpatial > 0.05 ||
     params.denoise.lumaTemporal > 0.05 ||
     params.denoise.chromaTemporal > 0.05;
+
+  const hasDeband = params.deband > 0.004;
 
   const hasEq =
     Math.abs(params.eq.brightness) > 0.002 ||
@@ -74,34 +141,49 @@ export function buildFfmpegFilterChain(
   const safeCurves = sanitizeCurves(params.curves);
   const hasCurves = !isCurvesIdentity(safeCurves);
 
+  const cb = params.colorbalance;
   const hasBalance =
-    Math.abs(params.colorbalance.rm) > 0.002 ||
-    Math.abs(params.colorbalance.gm) > 0.002 ||
-    Math.abs(params.colorbalance.bm) > 0.002 ||
-    Math.abs(params.colorbalance.rh) > 0.002 ||
-    Math.abs(params.colorbalance.gh) > 0.002 ||
-    Math.abs(params.colorbalance.bh) > 0.002;
+    Math.abs(cb.rs) > 0.002 ||
+    Math.abs(cb.gs) > 0.002 ||
+    Math.abs(cb.bs) > 0.002 ||
+    Math.abs(cb.rm) > 0.002 ||
+    Math.abs(cb.gm) > 0.002 ||
+    Math.abs(cb.bm) > 0.002 ||
+    Math.abs(cb.rh) > 0.002 ||
+    Math.abs(cb.gh) > 0.002 ||
+    Math.abs(cb.bh) > 0.002;
 
   const hasVibrance = Math.abs(params.vibrance) > 0.004;
   const hasRgbStage = hasCurves || hasBalance || hasVibrance;
 
   const hasClarity = Math.abs(params.clarity) > 0.01;
+  const hasMicroDetail = params.microDetail > 0.01;
   const hasSharpness = params.sharpness > 0.01;
-  const hasPostYuvStage = hasClarity || hasSharpness;
+  const hasPostYuvStage = hasClarity || hasMicroDetail || hasSharpness;
 
-  if (!hasDenoise && !hasEq && !hasRgbStage && !hasPostYuvStage) {
-    return stages.join(',');
+  if (!hasDenoise && !hasDeband && !hasEq && !hasRgbStage && !hasPostYuvStage) {
+    return scaleFilter;
   }
 
-  // Ensure planar YUV420P entry for consistent processing across PNG previews and arbitrary inputs
-  stages.push('format=yuv420p');
+  const stages: string[] = ['format=yuv420p'];
 
+  // Clean grain and compression banding BEFORE upscaling or boosting contrast
   if (hasDenoise) {
-    const ls = formatFilterNum(clamp(params.denoise.lumaSpatial, 0, 6), 2);
-    const cs = formatFilterNum(clamp(params.denoise.chromaSpatial, 0, 5), 2);
-    const lt = formatFilterNum(clamp(params.denoise.lumaTemporal, 0, 8), 2);
-    const ct = formatFilterNum(clamp(params.denoise.chromaTemporal, 0, 6), 2);
+    const ls = formatFilterNum(clamp(params.denoise.lumaSpatial, 0, 7), 2);
+    const cs = formatFilterNum(clamp(params.denoise.chromaSpatial, 0, 6), 2);
+    const lt = formatFilterNum(clamp(params.denoise.lumaTemporal, 0, 9), 2);
+    const ct = formatFilterNum(clamp(params.denoise.chromaTemporal, 0, 7), 2);
     stages.push(`hqdn3d=${ls}:${cs}:${lt}:${ct}`);
+  }
+
+  if (hasDeband) {
+    const t = formatFilterNum(clamp(params.deband, 0.005, 0.03), 4);
+    stages.push(`deband=1thr=${t}:2thr=${t}:3thr=${t}:range=12:blur=true`);
+  }
+
+  // Scale before tone/sharpening so upscaled pixels receive full detail reconstruction
+  if (scaleFilter) {
+    stages.push(scaleFilter);
   }
 
   if (hasEq) {
@@ -110,10 +192,10 @@ export function buildFfmpegFilterChain(
       eqParts.push(`brightness=${formatFilterNum(clamp(params.eq.brightness, -0.35, 0.35), 4)}`);
     }
     if (Math.abs(params.eq.contrast - 1) > 0.004) {
-      eqParts.push(`contrast=${formatFilterNum(clamp(params.eq.contrast, 0.5, 1.8), 4)}`);
+      eqParts.push(`contrast=${formatFilterNum(clamp(params.eq.contrast, 0.5, 1.9), 4)}`);
     }
     if (Math.abs(params.eq.gamma - 1) > 0.004) {
-      eqParts.push(`gamma=${formatFilterNum(clamp(params.eq.gamma, 0.5, 2.0), 4)}`);
+      eqParts.push(`gamma=${formatFilterNum(clamp(params.eq.gamma, 0.5, 2.2), 4)}`);
     }
     if (Math.abs(params.eq.saturation - 1) > 0.004) {
       eqParts.push(`saturation=${formatFilterNum(clamp(params.eq.saturation, 0.2, 2.0), 4)}`);
@@ -124,25 +206,34 @@ export function buildFfmpegFilterChain(
   }
 
   if (hasCurves) {
-    const pts = [
-      `0/${formatFilterNum(safeCurves.y0, 4)}`,
-      `0.25/${formatFilterNum(safeCurves.y25, 4)}`,
+    const pts: string[] = ['0/0'];
+    if (safeCurves.xBlack >= 0.004) {
+      pts.push(`${formatFilterNum(safeCurves.xBlack, 4)}/0`);
+    }
+    pts.push(
+      `0.22/${formatFilterNum(safeCurves.y22, 4)}`,
       `0.5/${formatFilterNum(safeCurves.y50, 4)}`,
-      `0.75/${formatFilterNum(safeCurves.y75, 4)}`,
-      `1/${formatFilterNum(safeCurves.y1, 4)}`,
-    ].join(' ');
-    stages.push(`curves=master='${pts}'`);
+      `0.78/${formatFilterNum(safeCurves.y78, 4)}`,
+    );
+    if (safeCurves.xWhite <= 0.996) {
+      pts.push(`${formatFilterNum(safeCurves.xWhite, 4)}/1`);
+    }
+    pts.push('1/1');
+    stages.push(`curves=master='${pts.join(' ')}'`);
   }
 
   if (hasBalance) {
     const cbParts: string[] = [];
     const cbEntries: Array<[string, number]> = [
-      ['rm', clamp(params.colorbalance.rm, -0.25, 0.25)],
-      ['gm', clamp(params.colorbalance.gm, -0.25, 0.25)],
-      ['bm', clamp(params.colorbalance.bm, -0.25, 0.25)],
-      ['rh', clamp(params.colorbalance.rh, -0.18, 0.18)],
-      ['gh', clamp(params.colorbalance.gh, -0.18, 0.18)],
-      ['bh', clamp(params.colorbalance.bh, -0.18, 0.18)],
+      ['rs', clamp(cb.rs, -0.18, 0.18)],
+      ['gs', clamp(cb.gs, -0.18, 0.18)],
+      ['bs', clamp(cb.bs, -0.18, 0.18)],
+      ['rm', clamp(cb.rm, -0.25, 0.25)],
+      ['gm', clamp(cb.gm, -0.25, 0.25)],
+      ['bm', clamp(cb.bm, -0.25, 0.25)],
+      ['rh', clamp(cb.rh, -0.2, 0.2)],
+      ['gh', clamp(cb.gh, -0.2, 0.2)],
+      ['bh', clamp(cb.bh, -0.2, 0.2)],
     ];
     for (const [key, val] of cbEntries) {
       if (Math.abs(val) > 0.002) {
@@ -155,7 +246,7 @@ export function buildFfmpegFilterChain(
   }
 
   if (hasVibrance) {
-    stages.push(`vibrance=intensity=${formatFilterNum(clamp(params.vibrance, -0.8, 0.8), 4)}`);
+    stages.push(`vibrance=intensity=${formatFilterNum(clamp(params.vibrance, -0.8, 0.9), 4)}`);
   }
 
   if (hasRgbStage && hasPostYuvStage) {
@@ -163,13 +254,18 @@ export function buildFfmpegFilterChain(
   }
 
   if (hasClarity) {
-    // Wide-radius luma unsharp mask enhances local midtone contrast ("clarity")
-    stages.push(`unsharp=11:11:${formatFilterNum(clamp(params.clarity, -0.5, 0.85), 3)}:3:3:0`);
+    // Wide-radius separable luma unsharp enhances dramatic local midtone contrast ("clarity")
+    stages.push(`unsharp=19:19:${formatFilterNum(clamp(params.clarity, -0.5, 1.1), 3)}:3:3:0`);
+  }
+
+  if (hasMicroDetail) {
+    // Fine 5x5 luma unsharp restores crisp texture and optical micro-definition
+    stages.push(`unsharp=5:5:${formatFilterNum(clamp(params.microDetail, 0, 1.0), 3)}:3:3:0`);
   }
 
   if (hasSharpness) {
-    // Contrast-Adaptive Sharpening avoids halos while restoring crisp detail
-    stages.push(`cas=strength=${formatFilterNum(clamp(params.sharpness, 0, 0.85), 3)}`);
+    // Contrast-Adaptive Sharpening delivers clean, halo-free edge definition
+    stages.push(`cas=strength=${formatFilterNum(clamp(params.sharpness, 0, 0.95), 3)}`);
   }
 
   return stages.join(',');
