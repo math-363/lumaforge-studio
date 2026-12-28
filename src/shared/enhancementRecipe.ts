@@ -270,17 +270,18 @@ export function solveEnhancementRecipe(
     let rm = 0;
     let bm = 0;
     let gm = 0;
+    let wcCorr = 0;
     let castLabel = '';
 
     if (Math.abs(metrics.warmCoolBias) > wcDeadband && conf > 0.2) {
-      const corr = clamp(
-        (metrics.warmCoolBias - Math.sign(metrics.warmCoolBias) * wcDeadband) * 0.42 * conf * sColor,
-        -0.11,
-        0.11,
+      wcCorr = clamp(
+        (metrics.warmCoolBias - Math.sign(metrics.warmCoolBias) * wcDeadband) * 0.58 * conf * sColor,
+        -0.15,
+        0.15,
       );
-      rm = -corr;
-      bm = corr;
-      if (Math.abs(corr) >= 0.015) {
+      rm = -wcCorr;
+      bm = wcCorr;
+      if (Math.abs(wcCorr) >= 0.015) {
         castLabel = metrics.warmCoolBias > 0 ? 'Balanced warm cast' : 'Warmed cool tone';
       }
     }
@@ -302,19 +303,20 @@ export function solveEnhancementRecipe(
       }
     }
 
-    params.colorbalance.rm = clamp(rm, -0.12, 0.12);
+    params.colorbalance.rm = clamp(rm, -0.15, 0.15);
     params.colorbalance.gm = clamp(gm, -0.09, 0.09);
-    params.colorbalance.bm = clamp(bm, -0.12, 0.12);
-    params.colorbalance.rh = clamp(params.colorbalance.rm * 0.55, -0.07, 0.07);
-    params.colorbalance.gh = clamp(params.colorbalance.gm * 0.55, -0.05, 0.05);
-    params.colorbalance.bh = clamp(params.colorbalance.bm * 0.55, -0.07, 0.07);
+    params.colorbalance.bm = clamp(bm, -0.15, 0.15);
+    params.colorbalance.rh = clamp(params.colorbalance.rm * 0.6, -0.09, 0.09);
+    params.colorbalance.gh = clamp(params.colorbalance.gm * 0.6, -0.05, 0.05);
+    params.colorbalance.bh = clamp(params.colorbalance.bm * 0.6, -0.09, 0.09);
 
     // Skin-safe vibrance boosts muted scenes richly while protecting already vivid clips
     const dullFactor = clamp((0.42 - metrics.meanSaturation) / 0.3, 0, 1);
     const vividGuard = metrics.p90Saturation > 0.78 ? clamp(1 - (metrics.p90Saturation - 0.78) / 0.22, 0.35, 1) : 1;
+    const wbSatDamp = Math.abs(wcCorr) >= 0.03 ? 0.5 : 1;
 
     params.vibrance = clamp(lerp(0.05, 0.26, dullFactor) * vividGuard * sColor, 0, 0.32);
-    params.eq.saturation = clamp(1 + lerp(0.02, 0.14, dullFactor) * vividGuard * sColor, 1, 1.2);
+    params.eq.saturation = clamp(1 + lerp(0.02, 0.14, dullFactor) * vividGuard * wbSatDamp * sColor, 1, 1.2);
 
     const wbMagnitude = Math.max(Math.abs(params.colorbalance.rm), Math.abs(params.colorbalance.bm)) / 0.1;
     const satMagnitude = params.vibrance / 0.26;

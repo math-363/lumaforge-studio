@@ -22,6 +22,7 @@ const execFileAsync = promisify(execFile);
 
 let tmpDir = '';
 let defectiveVideoPath = '';
+let warmCastVideoPath = '';
 let oddVideoPath = '';
 let ffmpegPath = '';
 
@@ -29,10 +30,11 @@ beforeAll(async () => {
   ffmpegPath = await requireMediaToolPath('ffmpeg');
   tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lumaforge-int-'));
   defectiveVideoPath = path.join(tmpDir, 'defective-input.mp4');
+  warmCastVideoPath = path.join(tmpDir, 'warmcast-input.mp4');
   oddVideoPath = path.join(tmpDir, 'odd-dims.mkv');
 
   // Generate a 2s 640x360 synthetic clip intentionally degraded:
-  // underexposed, washed-out contrast, moderate warm cast, slightly soft, with audio track.
+  // underexposed, washed-out contrast, desaturated, slightly soft, with audio track.
   await execFileAsync(
     ffmpegPath,
     [
@@ -46,7 +48,7 @@ beforeAll(async () => {
       '-i',
       'sine=frequency=440:duration=2',
       '-vf',
-      'gblur=sigma=1.8,eq=brightness=-0.06:contrast=0.62:saturation=0.28,colorbalance=rm=0.12:bm=-0.12',
+      'gblur=sigma=1.8,eq=brightness=-0.16:gamma=0.80:contrast=0.58:saturation=0.35',
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -55,6 +57,26 @@ beforeAll(async () => {
       'aac',
       '-shortest',
       defectiveVideoPath,
+    ],
+    { timeout: 30_000 },
+  );
+
+  // Dedicated warm-cast fixture with moderate saturation so white-balance confidence is high
+  await execFileAsync(
+    ffmpegPath,
+    [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=640x360:rate=24:duration=1.5',
+      '-vf',
+      'eq=saturation=0.12,colorbalance=rm=0.18:bm=-0.18',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      warmCastVideoPath,
     ],
     { timeout: 30_000 },
   );
@@ -86,7 +108,7 @@ afterAll(async () => {
 });
 
 describe('end-to-end FFmpeg video enhancement pipeline', () => {
-  it('probes, analyzes, renders previews, exports enhanced MP4, and measurably improves picture quality', async () => {
+  it('probes, analyzes, renders previews, exports enhanced MP4, and measurably improves exposure, contrast, sharpness, and color', async () => {
     const probe = await probeVideo(defectiveVideoPath);
     expect(probe.width).toBe(640);
     expect(probe.height).toBe(360);
@@ -133,7 +155,7 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     );
 
     expect(exportResult.outputPath).toBe(outputPath);
-    expect((exportResult.outputSizeBytes ?? 0)).toBeGreaterThan(1000);
+    expect(exportResult.outputSizeBytes ?? 0).toBeGreaterThan(1000);
     expect(progressEvents.length).toBeGreaterThan(0);
 
     const afterProbe = await probeVideo(outputPath);
@@ -152,11 +174,44 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     expect(afterMetrics.dynamicRange).toBeGreaterThan(beforeMetrics.dynamicRange);
     // 3. Edge sharpness increased
     expect(afterMetrics.edgeSharpness).toBeGreaterThan(beforeMetrics.edgeSharpness);
-    // 4. Color cast reduced
+    // 4. Desaturated color enriched
+    expect(afterMetrics.meanSaturation).toBeGreaterThan(beforeMetrics.meanSaturation);
+  }, 60_000);
+
+  it('neutralizes a warm color cast after full FFmpeg export', async () => {
+    const probe = await probeVideo(warmCastVideoPath);
+    const beforeMetrics = await analyzeVideo(warmCastVideoPath, probe);
+    expect(beforeMetrics.warmCoolBias).toBeGreaterThan(0.12);
+
+    const recipe = solveEnhancementRecipe(
+      beforeMetrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH),
+    );
+    expect(recipe.params.colorbalance.rm).toBeLessThan(0);
+    expect(recipe.params.colorbalance.bm).toBeGreaterThan(0);
+
+    const outputPath = path.join(tmpDir, 'warmcast-enhanced.mp4');
+    const res = await exportEnhancedVideo(
+      {
+        inputPath: warmCastVideoPath,
+        outputPath,
+        probe,
+        recipe,
+        quality: 'balanced',
+        codec: 'h264',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+
+    expect(res.outputPath).toBe(outputPath);
+    const afterProbe = await probeVideo(outputPath);
+    const afterMetrics = await analyzeVideo(outputPath, afterProbe);
     expect(Math.abs(afterMetrics.warmCoolBias)).toBeLessThan(
       Math.abs(beforeMetrics.warmCoolBias),
     );
-  }, 60_000);
+  }, 45_000);
 
   it('safely handles odd-dimension videos by rounding to even dimensions for H.264 yuv420p export', async () => {
     const probe = await probeVideo(oddVideoPath);
