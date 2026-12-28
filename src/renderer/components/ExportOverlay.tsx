@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, FolderOpen, RefreshCw, Sparkles } from 'lucide-react';
 import { formatBytes, formatDuration } from '../../shared/formats';
 import type { ExportProgressEvent, ExportResult, VideoProbeInfo } from '../../shared/types';
+import { ArCornerReticles, ArRadarScanner } from './CyberGraphics';
 
 interface ExportOverlayProps {
   probe: VideoProbeInfo;
@@ -28,7 +29,8 @@ export const ExportOverlay: React.FC<ExportOverlayProps> = ({
     const elapsedSec = result.durationMs ? result.durationMs / 1000 : 0;
     return (
       <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-done-title">
-        <div className="modal-card">
+        <div className="modal-card is-complete">
+          <ArCornerReticles />
           <h2 id="export-done-title" className="modal-title">
             <CheckCircle2 size={21} color="var(--status-success)" aria-hidden="true" />
             <span>Enhanced video saved</span>
@@ -46,6 +48,9 @@ export const ExportOverlay: React.FC<ExportOverlayProps> = ({
               </span>
             </div>
             <div className="success-path">{result.outputPath}</div>
+            <div className="success-attribution">
+              Processed locally by LumaForge Studio · Mosaic Systems
+            </div>
           </div>
 
           <div className="modal-actions">
@@ -56,14 +61,16 @@ export const ExportOverlay: React.FC<ExportOverlayProps> = ({
               <RefreshCw size={14} aria-hidden="true" />
               <span>Enhance Another</span>
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onReveal(result.outputPath!)}
-            >
-              <FolderOpen size={14} aria-hidden="true" />
-              <span>Show in Finder</span>
-            </button>
+            <div className="btn-primary-wrap">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => onReveal(result.outputPath!)}
+              >
+                <FolderOpen size={14} aria-hidden="true" />
+                <span>Show in Finder</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -75,19 +82,25 @@ export const ExportOverlay: React.FC<ExportOverlayProps> = ({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="export-prog-title">
       <div className="modal-card">
-        <h2 id="export-prog-title" className="modal-title">
-          <Sparkles size={19} color="var(--accent-primary)" aria-hidden="true" />
-          <span>
-            {progress.stage === 'preparing'
-              ? 'Preparing enhancement…'
-              : progress.stage === 'finalizing'
-                ? 'Finalizing video…'
-                : 'Enhancing video…'}
-          </span>
-        </h2>
-        <p className="modal-subtitle">
-          {probe.fileName} · {progress.encoderLabel}
-        </p>
+        <ArCornerReticles />
+        <div className="modal-progress-head">
+          <ArRadarScanner compact />
+          <div style={{ minWidth: 0 }}>
+            <h2 id="export-prog-title" className="modal-title">
+              <Sparkles size={18} color="var(--neon-yellow)" aria-hidden="true" />
+              <span>
+                {progress.stage === 'preparing'
+                  ? 'Preparing enhancement…'
+                  : progress.stage === 'finalizing'
+                    ? 'Finalizing video…'
+                    : 'Enhancing video…'}
+              </span>
+            </h2>
+            <p className="modal-subtitle">
+              {probe.fileName} · {progress.encoderLabel}
+            </p>
+          </div>
+        </div>
 
         <div
           className="progress-track"

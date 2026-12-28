@@ -23,6 +23,7 @@ import type {
   VideoVisualMetrics,
 } from '../shared/types';
 import { BeforeAfterStage } from './components/BeforeAfterStage';
+import { ArCornerReticles, ArRadarScanner, MosaicSystemsMark } from './components/CyberGraphics';
 import { DropZone } from './components/DropZone';
 import { EnhancementDeck } from './components/EnhancementDeck';
 import { ExportOverlay } from './components/ExportOverlay';
@@ -38,7 +39,7 @@ const DEFAULT_ENABLED_PILLARS: Record<EnhancementPillarKey, boolean> = {
   denoise: true,
 };
 
-const FALLBACK_THEME_KEY = 'lumaforge-theme';
+const FALLBACK_THEME_KEY = 'lumaforge-theme-v2';
 
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<ThemePreference>(() => {
@@ -48,7 +49,7 @@ export const App: React.FC = () => {
     } catch {
       // Ignore storage failures
     }
-    return 'system';
+    return 'dark';
   });
 
   const [toolStatus, setToolStatus] = useState<ToolStatusReport | null>(null);
@@ -126,7 +127,11 @@ export const App: React.FC = () => {
   }, [metrics, strength, preset, enabledPillars]);
 
   const loadVideoFile = useCallback(
-    async (filePath: string) => {
+    async (
+      filePath: string,
+      initialPreset?: EnhancementPreset,
+      initialUpscale?: UpscaleTarget,
+    ) => {
       if (!filePath) return;
       if (!isSupportedVideoFile(filePath)) {
         pushToast(
@@ -136,20 +141,23 @@ export const App: React.FC = () => {
         return;
       }
 
+      const nextPreset = initialPreset ?? DEFAULT_PRESET;
+      const nextUpscale = initialUpscale ?? 'original';
+
       setIsAnalyzing(true);
       setExportResult(null);
       setExportProgress(null);
 
       try {
         const analyzed = await window.lumaForge.analyzeVideo(filePath);
-        skipNextAutoPreviewRef.current = true;
+        skipNextAutoPreviewRef.current = nextPreset === DEFAULT_PRESET;
         setProbe(analyzed.probe);
         setMetrics(analyzed.metrics);
         setPreview(analyzed.preview);
         setCurrentTimeSec(analyzed.preview.timestampSec);
         setStrength(DEFAULT_STRENGTH);
-        setPreset(DEFAULT_PRESET);
-        setUpscale('original');
+        setPreset(nextPreset);
+        setUpscale(nextUpscale);
         setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
         if (analyzed.probe.isHdr) {
           pushToast(
@@ -167,13 +175,16 @@ export const App: React.FC = () => {
     [pushToast],
   );
 
-  const handleOpenVideo = useCallback(async () => {
-    if (isAnalyzing || exportProgress) return;
-    const selected = await window.lumaForge.openVideoDialog();
-    if (selected) {
-      await loadVideoFile(selected);
-    }
-  }, [isAnalyzing, exportProgress, loadVideoFile]);
+  const handleOpenVideo = useCallback(
+    async (initialPreset?: EnhancementPreset, initialUpscale?: UpscaleTarget) => {
+      if (isAnalyzing || exportProgress) return;
+      const selected = await window.lumaForge.openVideoDialog();
+      if (selected) {
+        await loadVideoFile(selected, initialPreset, initialUpscale);
+      }
+    },
+    [isAnalyzing, exportProgress, loadVideoFile],
+  );
 
   // Debounced live preview update whenever strength, look mode, enabled modules, or scrubber timestamp change
   useEffect(() => {
@@ -366,6 +377,7 @@ export const App: React.FC = () => {
         probe={probe}
         theme={theme}
         isMac={isMac}
+        hasHardwareAccel={canUseHardwareAccel}
         disabled={isAnalyzing || Boolean(exportProgress)}
         onOpenVideo={() => void handleOpenVideo()}
         onThemeChange={setTheme}
@@ -374,13 +386,16 @@ export const App: React.FC = () => {
       <main className="main-content">
         {isAnalyzing ? (
           <section className="analyzing-state" aria-live="polite">
-            <div className="spinner" aria-hidden="true" />
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-              Analyzing video picture quality…
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 12.5 }}>
-              Measuring exposure, dynamic range, white balance, color saturation, clarity, sharpness, and noise.
-            </p>
+            <div className="analyzing-card">
+              <ArCornerReticles />
+              <ArRadarScanner />
+              <span className="analyzing-kicker">AR.SCAN // LUMAFORGE ENGINE</span>
+              <h2 className="analyzing-title">Analyzing video picture quality…</h2>
+              <p className="analyzing-subtitle">
+                Measuring exposure, dynamic range, white balance, saturation, clarity, sharpness,
+                and sensor noise across sampled scenes.
+              </p>
+            </div>
           </section>
         ) : probe && metrics && recipe && preview ? (
           <div className="studio-workspace">
@@ -419,15 +434,28 @@ export const App: React.FC = () => {
         ) : (
           <DropZone
             isDragging={isDragging}
-            onChooseVideo={() => void handleOpenVideo()}
+            onChooseVideo={(nextPreset, nextUpscale) =>
+              void handleOpenVideo(nextPreset, nextUpscale)
+            }
           />
         )}
       </main>
 
+      <footer className="app-footer">
+        <span className="footer-left">
+          <MosaicSystemsMark />
+          <span>MOSAIC SYSTEMS // VISUAL ENHANCEMENT DIVISION</span>
+        </span>
+        <span className="footer-right">
+          LUMAFORGE STUDIO v1.1 · 100% LOCAL · © 2026 MOSAIC SYSTEMS
+        </span>
+      </footer>
+
       {isDragging && probe && !exportProgress && (
         <div className="drag-overlay" aria-hidden="true">
           <div className="drag-overlay-card">
-            <Upload size={32} color="var(--accent-primary)" />
+            <ArCornerReticles />
+            <Upload size={32} color="var(--neon-yellow)" />
             <span>Drop video to replace and auto-enhance</span>
           </div>
         </div>

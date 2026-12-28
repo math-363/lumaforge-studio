@@ -107,7 +107,7 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
             <button
               key={item.key}
               type="button"
-              className={`preset-chip${active ? ' active' : ''}${item.key === 'supercharge' ? ' is-supercharge' : ''}`}
+              className={`preset-chip preset-${item.key}${active ? ' active' : ''}${item.key === 'supercharge' ? ' is-supercharge' : ''}`}
               aria-pressed={active}
               title={item.shortDesc}
               onClick={() => onPresetChange(item.key)}
@@ -165,15 +165,17 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
         </div>
 
         <div className="export-cta-group">
-          <button
-            type="button"
-            className="btn btn-primary btn-lg"
-            onClick={onExport}
-            disabled={isExporting}
-          >
-            <Download size={17} aria-hidden="true" />
-            <span>Export Enhanced Video</span>
-          </button>
+          <div className="btn-primary-wrap">
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={onExport}
+              disabled={isExporting}
+            >
+              <Download size={17} aria-hidden="true" />
+              <span>Export Enhanced Video</span>
+            </button>
+          </div>
           <span className="export-meta-caption">
             MP4 · {codec === 'hevc' ? 'HEVC (H.265)' : 'H.264'} ·{' '}
             {quality === 'compact' ? 'Compact' : quality === 'maximum' ? 'Maximum' : 'Balanced'}

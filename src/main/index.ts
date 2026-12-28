@@ -16,7 +16,7 @@ function createMainWindow(): void {
     minWidth: 980,
     minHeight: 680,
     title: 'LumaForge Studio',
-    backgroundColor: '#0f1115',
+    backgroundColor: '#05060b',
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
     trafficLightPosition: isMac ? { x: 16, y: 15 } : undefined,
     webPreferences: {
@@ -131,7 +131,7 @@ app.whenReady().then(() => {
     applicationName: 'LumaForge Studio',
     applicationVersion: app.getVersion(),
     copyright: 'Copyright © 2026 Mosaic Systems. All rights reserved.',
-    credits: 'Mosaic Systems',
+    credits: 'Engineered by Mosaic Systems',
   });
   registerIpcHandlers();
   setupAppMenu();

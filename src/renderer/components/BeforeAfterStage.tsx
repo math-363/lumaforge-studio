@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { MoveHorizontal } from 'lucide-react';
 import { formatDuration, formatTimestampPrecise } from '../../shared/formats';
 import type { PreviewFrameResult, VideoProbeInfo } from '../../shared/types';
+import { ArCornerReticles } from './CyberGraphics';
 
 export type PreviewViewMode = 'split' | 'side' | 'original';
 
@@ -138,7 +139,7 @@ export const BeforeAfterStage: React.FC<BeforeAfterStageProps> = ({
                 className="preview-img"
                 draggable={false}
               />
-              <span className="stage-corner-label left">Original</span>
+              <span className="stage-corner-label left">RAW // ORIGINAL</span>
             </div>
             <div className="side-panel">
               <img
@@ -147,7 +148,7 @@ export const BeforeAfterStage: React.FC<BeforeAfterStageProps> = ({
                 className="preview-img"
                 draggable={false}
               />
-              <span className="stage-corner-label right">Enhanced</span>
+              <span className="stage-corner-label right">AR.OUT // ENHANCED</span>
             </div>
           </div>
         ) : (
@@ -158,6 +159,7 @@ export const BeforeAfterStage: React.FC<BeforeAfterStageProps> = ({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
           >
+            <ArCornerReticles />
             <img
               src={preview.originalDataUrl}
               alt="Original video frame"
@@ -199,13 +201,13 @@ export const BeforeAfterStage: React.FC<BeforeAfterStageProps> = ({
                 >
                   <MoveHorizontal size={16} aria-hidden="true" />
                 </div>
-                <span className="stage-corner-label left">Original</span>
-                <span className="stage-corner-label right">Enhanced</span>
+                <span className="stage-corner-label left">RAW // ORIGINAL</span>
+                <span className="stage-corner-label right">AR.OUT // ENHANCED</span>
               </>
             )}
 
             {showOriginalOnly && (
-              <span className="stage-corner-label left">Original</span>
+              <span className="stage-corner-label left">RAW // ORIGINAL</span>
             )}
           </div>
         )}

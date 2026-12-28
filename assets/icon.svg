@@ -1,23 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="lf-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#222733" />
-      <stop offset="100%" stop-color="#0f1116" />
+    <linearGradient id="lf-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#111626" />
+      <stop offset="100%" stop-color="#05060b" />
     </linearGradient>
-    <linearGradient id="lf-amber" x1="14" y1="20" x2="36" y2="40" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#f5c056" />
-      <stop offset="100%" stop-color="#dfa02c" />
+    <linearGradient id="lf-ring" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00f0ff" />
+      <stop offset="100%" stop-color="#ff0055" />
     </linearGradient>
-    <linearGradient id="lf-cyan" x1="30" y1="24" x2="50" y2="44" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6dd5ed" />
-      <stop offset="100%" stop-color="#2c9ab7" />
+    <linearGradient id="lf-yellow" x1="18" y1="17" x2="32" y2="47" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff44f" />
+      <stop offset="100%" stop-color="#fcee0a" />
+    </linearGradient>
+    <linearGradient id="lf-cyan" x1="32" y1="17" x2="46" y2="47" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#72f8ff" />
+      <stop offset="100%" stop-color="#00f0ff" />
     </linearGradient>
   </defs>
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#lf-bg)" stroke="#32394a" stroke-width="1.5" />
-  <circle cx="32" cy="32" r="20" stroke="#454e63" stroke-width="2" />
-  <circle cx="32" cy="32" r="15" stroke="#2d3444" stroke-width="1.5" />
-  <polygon points="32,19 43.5,25.5 43.5,38.5 32,45 20.5,38.5 20.5,25.5" fill="#171b24" stroke="#8a96ad" stroke-width="1.4" />
-  <polygon points="32,19 32,45 20.5,38.5 20.5,25.5" fill="url(#lf-amber)" fill-opacity="0.72" />
-  <polygon points="32,19 43.5,25.5 43.5,38.5 32,45" fill="url(#lf-cyan)" fill-opacity="0.68" />
-  <polygon points="32,24 39,28 39,36 32,40 25,36 25,28" fill="#ffffff" fill-opacity="0.2" />
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#lf-bg)" stroke="#00f0ff" stroke-width="2" />
+  <circle cx="32" cy="32" r="21" stroke="url(#lf-ring)" stroke-width="2.6" stroke-dasharray="18 5" />
+  <circle cx="32" cy="32" r="16" stroke="#1f2b45" stroke-width="1.2" />
+  <polygon points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5" fill="#0b0e18" stroke="#2e4066" stroke-width="1.4" />
+  <polygon points="32,17 32,47 19,39.5 19,24.5" fill="url(#lf-yellow)" fill-opacity="0.92" />
+  <polygon points="32,17 45,24.5 45,39.5 32,47" fill="url(#lf-cyan)" fill-opacity="0.88" />
+  <polygon points="32,24 38.5,32 32,40 25.5,32" fill="#05060b" fill-opacity="0.45" stroke="#39ff14" stroke-width="1.6" />
 </svg>
