@@ -32,7 +32,7 @@ beforeAll(async () => {
   oddVideoPath = path.join(tmpDir, 'odd-dims.mkv');
 
   // Generate a 2s 640x360 synthetic clip intentionally degraded:
-  // underexposed, washed-out contrast, warm orange cast, slightly soft, with audio track.
+  // underexposed, washed-out contrast, moderate warm cast, slightly soft, with audio track.
   await execFileAsync(
     ffmpegPath,
     [
@@ -46,7 +46,7 @@ beforeAll(async () => {
       '-i',
       'sine=frequency=440:duration=2',
       '-vf',
-      'gblur=sigma=1.8,eq=brightness=-0.16:contrast=0.58:saturation=0.55,colorbalance=rm=0.22:bm=-0.22',
+      'gblur=sigma=1.8,eq=brightness=-0.06:contrast=0.62:saturation=0.28,colorbalance=rm=0.12:bm=-0.12',
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -59,7 +59,7 @@ beforeAll(async () => {
     { timeout: 30_000 },
   );
 
-  // Generate a tiny odd-dimension clip (321x241) inside MKV (raw/ffv1 supports odd dimensions)
+  // Generate a tiny odd-dimension clip (321x241) inside MKV using rgb24 (yuv420p rounds odd dimensions)
   await execFileAsync(
     ffmpegPath,
     [
@@ -67,9 +67,11 @@ beforeAll(async () => {
       '-f',
       'lavfi',
       '-i',
-      'color=c=0x444444:s=321x241:r=15:d=1',
+      'color=c=0x444444:s=321x241:r=15:d=1,format=rgb24',
       '-c:v',
       'ffv1',
+      '-pix_fmt',
+      'bgr0',
       oddVideoPath,
     ],
     { timeout: 20_000 },

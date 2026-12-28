@@ -147,7 +147,7 @@ describe('solveEnhancementRecipe', () => {
       expect(y75).toBeGreaterThanOrEqual(y50);
       expect(y1).toBeGreaterThanOrEqual(y75);
       expect(y1).toBeLessThanOrEqual(1);
-      expect(recipe.filterChain).not.toMatch(/NaN|Infinity|-0\b|e-/i);
+      expect(recipe.filterChain).not.toMatch(/NaN|Infinity|(?:^|[=:\s',/])-0(?:[:,\s']|$)|\de-/i);
     }
   });
 });
