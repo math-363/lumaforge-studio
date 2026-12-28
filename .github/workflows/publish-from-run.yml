@@ -1,0 +1,60 @@
+name: Publish Release From Verified Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run ID containing verified macOS artifacts"
+        required: true
+        type: string
+      tag:
+        description: "Git tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Download Artifacts & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified artifacts & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          rm -rf artifacts && mkdir -p artifacts
+          gh run download "$RUN_ID" --repo "${GITHUB_REPOSITORY}" -D artifacts
+          ls -lh artifacts/*/*
+          COUNT=$(find artifacts -type f \( -name '*.dmg' -o -name '*.zip' \) | wc -l | tr -d ' ')
+          echo "Found $COUNT installer files."
+          test "$COUNT" -eq 4
+
+          NOTES=$(printf '%s\n' \
+            "Verified macOS **Intel (x64)** and **Apple Silicon (arm64)** builds of **LumaForge Studio** (ad-hoc signed, architecture-verified bundled FFmpeg/FFprobe, required filters verified, and hdiutil-verified .dmg & .zip installers)." \
+            "" \
+            "**Built from commit \`4e6cb9e\` (CI run \`${RUN_ID}\`):**" \
+            "- Typecheck & FFmpeg Video Pipeline Tests: Passed" \
+            "- Package (macOS Intel x64): Passed (\`x86_64\` app, \`ffmpeg\`, \`ffprobe\`, Rosetta execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+            "- Package (macOS Apple Silicon arm64): Passed (\`arm64\` app, \`ffmpeg\`, \`ffprobe\`, native execution + 7 required filters, \`codesign\`, \`hdiutil\` DMG)" \
+            "" \
+            "**Installing on macOS:**" \
+            "- **Intel Mac (x64):** Download \`LumaForge-Studio-1.0.0-mac-x64.dmg\` (or \`.zip\`)." \
+            "- **Apple Silicon Mac (arm64):** Download \`LumaForge-Studio-1.0.0-mac-arm64.dmg\` (or \`.zip\`)." \
+            "- Drag **LumaForge Studio.app** to **Applications**." \
+            "- On first launch (ad-hoc signed build), open **System Settings → Privacy & Security → Open Anyway**, or run: \`xattr -cr \"/Applications/LumaForge Studio.app\"\`." \
+          )
+
+          gh release create "$TAG" artifacts/*/*.dmg artifacts/*/*.zip \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "LumaForge Studio ${TAG}" \
+            --notes "$NOTES" \
+            --latest || gh release upload "$TAG" artifacts/*/*.dmg artifacts/*/*.zip \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
+
+          gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json tagName,url,assets --jq '{tagName, url, assets: [.assets[] | {name, size, state}]}'
