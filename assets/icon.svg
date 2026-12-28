@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="lf-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222733" />
+      <stop offset="100%" stop-color="#0f1116" />
+    </linearGradient>
+    <linearGradient id="lf-amber" x1="14" y1="20" x2="36" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f5c056" />
+      <stop offset="100%" stop-color="#dfa02c" />
+    </linearGradient>
+    <linearGradient id="lf-cyan" x1="30" y1="24" x2="50" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6dd5ed" />
+      <stop offset="100%" stop-color="#2c9ab7" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#lf-bg)" stroke="#32394a" stroke-width="1.5" />
+  <circle cx="32" cy="32" r="20" stroke="#454e63" stroke-width="2" />
+  <circle cx="32" cy="32" r="15" stroke="#2d3444" stroke-width="1.5" />
+  <polygon points="32,19 43.5,25.5 43.5,38.5 32,45 20.5,38.5 20.5,25.5" fill="#171b24" stroke="#8a96ad" stroke-width="1.4" />
+  <polygon points="32,19 32,45 20.5,38.5 20.5,25.5" fill="url(#lf-amber)" fill-opacity="0.72" />
+  <polygon points="32,19 43.5,25.5 43.5,38.5 32,45" fill="url(#lf-cyan)" fill-opacity="0.68" />
+  <polygon points="32,24 39,28 39,36 32,40 25,36 25,28" fill="#ffffff" fill-opacity="0.2" />
+</svg>

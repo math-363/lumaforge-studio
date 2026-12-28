@@ -1,0 +1,191 @@
+name: Build & Release (macOS Intel & Apple Silicon)
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*.*.*"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Typecheck & Video Pipeline Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install system FFmpeg for diagnostics/fallback
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run unit and integration tests
+        run: npm test
+      - name: Build production bundles
+        run: npm run build
+
+  package-mac:
+    name: Package (${{ matrix.label }})
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            expected_macho: x86_64
+            runner: macos-15-intel
+            label: macOS Intel (x64)
+          - arch: arm64
+            expected_macho: arm64
+            runner: macos-15
+            label: macOS Apple Silicon (arm64)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Build & Ad-Hoc Sign App (${{ matrix.arch }})
+        run: |
+          npm run build
+          npx electron-builder --mac dir --${{ matrix.arch }} --publish never --config electron-builder.yml
+      - name: Verify Native Architecture, Bundled Engines & Signature
+        run: |
+          if [ -d "release/mac-${{ matrix.arch }}/LumaForge Studio.app" ]; then
+            APP_PATH="release/mac-${{ matrix.arch }}/LumaForge Studio.app"
+          elif [ -d "release/mac/LumaForge Studio.app" ]; then
+            APP_PATH="release/mac/LumaForge Studio.app"
+          else
+            echo "ERROR: Built LumaForge Studio.app not found in release/"
+            ls -la release/
+            exit 1
+          fi
+          echo "Located app bundle: $APP_PATH"
+
+          MAIN_BIN="$APP_PATH/Contents/MacOS/LumaForge Studio"
+          echo "--- Main executable arch ---"
+          file "$MAIN_BIN"
+          file "$MAIN_BIN" | grep -q "${{ matrix.expected_macho }}"
+
+          UNPACKED="$APP_PATH/Contents/Resources/app.asar.unpacked"
+          FFMPEG_BIN=$(find "$UNPACKED/node_modules/ffmpeg-static" -type f -name "ffmpeg" | head -n 1)
+          if [ -z "$FFMPEG_BIN" ] || [ ! -x "$FFMPEG_BIN" ]; then
+            echo "ERROR: Unpacked executable ffmpeg not found in $UNPACKED/node_modules/ffmpeg-static"
+            find "$UNPACKED" -maxdepth 5
+            exit 1
+          fi
+          echo "--- Bundled ffmpeg ---"
+          file "$FFMPEG_BIN"
+          file "$FFMPEG_BIN" | grep -q "${{ matrix.expected_macho }}"
+          "$FFMPEG_BIN" -version | head -n 2
+
+          FFPROBE_BIN=$(find "$UNPACKED/node_modules/ffprobe-static" -type f -name "ffprobe" -path "*/darwin/${{ matrix.arch }}/*" | head -n 1)
+          if [ -z "$FFPROBE_BIN" ]; then
+            FFPROBE_BIN=$(find "$UNPACKED/node_modules/ffprobe-static" -type f -name "ffprobe" | head -n 1)
+          fi
+          if [ -z "$FFPROBE_BIN" ] || [ ! -x "$FFPROBE_BIN" ]; then
+            echo "ERROR: Unpacked executable ffprobe not found in $UNPACKED/node_modules/ffprobe-static"
+            find "$UNPACKED/node_modules/ffprobe-static" -maxdepth 5
+            exit 1
+          fi
+          echo "--- Bundled ffprobe ---"
+          file "$FFPROBE_BIN"
+          file "$FFPROBE_BIN" | grep -q "${{ matrix.expected_macho }}"
+          "$FFPROBE_BIN" -version | head -n 2
+
+          echo "--- Codesign verification ---"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -dv --verbose=2 "$APP_PATH"
+
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+      - name: Create & Verify Native macOS DMG and ZIP
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          ARCH="${{ matrix.arch }}"
+          STAGE_DIR="release/dmg-stage-${ARCH}"
+          DMG_OUT="release/LumaForge-Studio-${VERSION}-mac-${ARCH}.dmg"
+          ZIP_OUT="release/LumaForge-Studio-${VERSION}-mac-${ARCH}.zip"
+
+          # 1. Clean ditto ZIP (preserves symlinks, xattrs & ad-hoc signature)
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_OUT"
+          unzip -t "$ZIP_OUT" > /dev/null
+
+          # 2. Clean native hdiutil DMG
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          ditto "$APP_PATH" "$STAGE_DIR/LumaForge Studio.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+
+          hdiutil create \
+            -volname "LumaForge Studio ${VERSION} (${ARCH})" \
+            -srcfolder "$STAGE_DIR" \
+            -ov \
+            -format UDZO \
+            "$DMG_OUT"
+
+          # 3. Verify DMG integrity, mount, and re-verify signature inside mounted volume
+          hdiutil verify "$DMG_OUT"
+          MOUNT_POINT="/tmp/verify-lumaforge-${ARCH}"
+          mkdir -p "$MOUNT_POINT"
+          hdiutil attach "$DMG_OUT" -mountpoint "$MOUNT_POINT" -nobrowse -readonly
+          codesign --verify --deep --strict "$MOUNT_POINT/LumaForge Studio.app"
+          hdiutil detach "$MOUNT_POINT"
+
+          ls -lh "$DMG_OUT" "$ZIP_OUT"
+      - name: Upload macOS ${{ matrix.arch }} artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumaforge-studio-mac-${{ matrix.arch }}
+          path: |
+            release/LumaForge-Studio-*-mac-${{ matrix.arch }}.dmg
+            release/LumaForge-Studio-*-mac-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [package-mac]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release with verified macOS Intel & Apple Silicon installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES=$(printf '%s\n' \
+            "Verified macOS **Intel (x64)** and **Apple Silicon (arm64)** builds of **LumaForge Studio** (ad-hoc signed, architecture-verified bundled FFmpeg/FFprobe, and hdiutil-verified .dmg & .zip installers)." \
+            "" \
+            "**Installing on macOS:**" \
+            "- **Intel Mac (x64):** Download \`LumaForge-Studio-*-mac-x64.dmg\` (or \`.zip\`)." \
+            "- **Apple Silicon Mac (arm64):** Download \`LumaForge-Studio-*-mac-arm64.dmg\` (or \`.zip\`)." \
+            "- Drag **LumaForge Studio.app** to **Applications**." \
+            "- On first launch (ad-hoc signed build), open **System Settings → Privacy & Security → Open Anyway**, or run: \`xattr -cr \"/Applications/LumaForge Studio.app\"\`." \
+          )
+          gh release create "$TAG" artifacts/**/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "LumaForge Studio ${TAG}" \
+            --notes "$NOTES" \
+            --latest || gh release upload "$TAG" artifacts/**/* --repo "${GITHUB_REPOSITORY}" --clobber

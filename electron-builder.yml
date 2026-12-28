@@ -1,0 +1,39 @@
+appId: com.mosaicsystems.lumaforge
+productName: LumaForge Studio
+copyright: Copyright © 2026 Mosaic Systems. All rights reserved.
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist/**/*
+  - package.json
+  - "!node_modules/ffprobe-static/bin/linux/**/*"
+  - "!node_modules/ffprobe-static/bin/win32/**/*"
+asar: true
+asarUnpack:
+  - "node_modules/ffmpeg-static/**/*"
+  - "node_modules/ffprobe-static/**/*"
+mac:
+  icon: assets/icon.png
+  category: public.app-category.video
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  identity: "-"
+  artifactName: "LumaForge-Studio-${version}-mac-${arch}.${ext}"
+  target:
+    - target: dir
+      arch:
+        - x64
+        - arm64
+  extendInfo:
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Video File
+        CFBundleTypeRole: Editor
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.movie
+          - public.mpeg-4
+          - com.apple.quicktime-movie
+          - public.avi
+          - org.matroska.mkv
+          - org.webmproject.webm
