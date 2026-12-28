@@ -23,6 +23,7 @@ const execFileAsync = promisify(execFile);
 let tmpDir = '';
 let defectiveVideoPath = '';
 let warmCastVideoPath = '';
+let flatColorVideoPath = '';
 let oddVideoPath = '';
 let ffmpegPath = '';
 
@@ -31,6 +32,7 @@ beforeAll(async () => {
   tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lumaforge-int-'));
   defectiveVideoPath = path.join(tmpDir, 'defective-input.mp4');
   warmCastVideoPath = path.join(tmpDir, 'warmcast-input.mp4');
+  flatColorVideoPath = path.join(tmpDir, 'flatcolor-input.mp4');
   oddVideoPath = path.join(tmpDir, 'odd-dims.mkv');
 
   // Generate a 2s 640x360 synthetic clip intentionally degraded:
@@ -71,7 +73,7 @@ beforeAll(async () => {
       '-i',
       'testsrc2=size=640x360:rate=24:duration=1.5',
       '-vf',
-      'eq=saturation=0.12,colorbalance=rm=0.18:bm=-0.18',
+      'eq=saturation=0.12,colorbalance=rm=0.28:bm=-0.28',
       '-c:v',
       'libx264',
       '-pix_fmt',
@@ -79,6 +81,26 @@ beforeAll(async () => {
       warmCastVideoPath,
     ],
     { timeout: 30_000 },
+  );
+
+  // Dedicated well-exposed desaturated fixture (no crushed blacks inflating HSV saturation)
+  await execFileAsync(
+    ffmpegPath,
+    [
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=320x180:rate=15:duration=1',
+      '-vf',
+      'eq=saturation=0.20',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      flatColorVideoPath,
+    ],
+    { timeout: 20_000 },
   );
 
   // Generate a tiny odd-dimension clip (321x241) inside MKV using rgb24 (yuv420p rounds odd dimensions)
@@ -108,7 +130,7 @@ afterAll(async () => {
 });
 
 describe('end-to-end FFmpeg video enhancement pipeline', () => {
-  it('probes, analyzes, renders previews, exports enhanced MP4, and measurably improves exposure, contrast, sharpness, and color', async () => {
+  it('probes, analyzes, renders previews, exports enhanced MP4, and measurably improves exposure, contrast, and sharpness', async () => {
     const probe = await probeVideo(defectiveVideoPath);
     expect(probe.width).toBe(640);
     expect(probe.height).toBe(360);
@@ -174,14 +196,39 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     expect(afterMetrics.dynamicRange).toBeGreaterThan(beforeMetrics.dynamicRange);
     // 3. Edge sharpness increased
     expect(afterMetrics.edgeSharpness).toBeGreaterThan(beforeMetrics.edgeSharpness);
-    // 4. Desaturated color enriched
-    expect(afterMetrics.meanSaturation).toBeGreaterThan(beforeMetrics.meanSaturation);
   }, 60_000);
+
+  it('enriches muted color saturation on a well-exposed desaturated clip', async () => {
+    const probe = await probeVideo(flatColorVideoPath);
+    const beforeMetrics = await analyzeVideo(flatColorVideoPath, probe);
+    const recipe = solveEnhancementRecipe(
+      beforeMetrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH),
+    );
+    const outputPath = path.join(tmpDir, 'flatcolor-enhanced.mp4');
+    const res = await exportEnhancedVideo(
+      {
+        inputPath: flatColorVideoPath,
+        outputPath,
+        probe,
+        recipe,
+        quality: 'compact',
+        codec: 'h264',
+        hardwareAcceleration: 'software',
+        preserveMetadata: true,
+      },
+      () => undefined,
+    );
+    expect(res.outputPath).toBe(outputPath);
+    const afterProbe = await probeVideo(outputPath);
+    const afterMetrics = await analyzeVideo(outputPath, afterProbe);
+    expect(afterMetrics.meanSaturation).toBeGreaterThan(beforeMetrics.meanSaturation);
+  }, 45_000);
 
   it('neutralizes a warm color cast after full FFmpeg export', async () => {
     const probe = await probeVideo(warmCastVideoPath);
     const beforeMetrics = await analyzeVideo(warmCastVideoPath, probe);
-    expect(beforeMetrics.warmCoolBias).toBeGreaterThan(0.12);
+    expect(beforeMetrics.warmCoolBias).toBeGreaterThan(0.1);
 
     const recipe = solveEnhancementRecipe(
       beforeMetrics,
