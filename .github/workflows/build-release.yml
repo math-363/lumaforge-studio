@@ -47,7 +47,7 @@ jobs:
         include:
           - arch: x64
             expected_macho: x86_64
-            runner: macos-15-intel
+            runner: macos-15
             label: macOS Intel (x64)
           - arch: arm64
             expected_macho: arm64
@@ -65,6 +65,15 @@ jobs:
           else
             npm install --no-audit --no-fund
           fi
+      - name: Fetch Target Architecture FFmpeg Binary (${{ matrix.arch }})
+        run: |
+          if [ "${{ matrix.arch }}" != "$(node -p 'process.arch')" ]; then
+            rm -f node_modules/ffmpeg-static/ffmpeg
+            npm_config_arch="${{ matrix.arch }}" npm_config_platform=darwin node node_modules/ffmpeg-static/install.js
+            chmod +x node_modules/ffmpeg-static/ffmpeg
+          fi
+          file node_modules/ffmpeg-static/ffmpeg
+          file node_modules/ffmpeg-static/ffmpeg | grep -q "${{ matrix.expected_macho }}"
       - name: Build & Ad-Hoc Sign App (${{ matrix.arch }})
         run: |
           npm run build
@@ -97,7 +106,6 @@ jobs:
           echo "--- Bundled ffmpeg ---"
           file "$FFMPEG_BIN"
           file "$FFMPEG_BIN" | grep -q "${{ matrix.expected_macho }}"
-          "$FFMPEG_BIN" -version | head -n 2
 
           FFPROBE_BIN=$(find "$UNPACKED/node_modules/ffprobe-static" -type f -name "ffprobe" -path "*/darwin/${{ matrix.arch }}/*" | head -n 1)
           if [ -z "$FFPROBE_BIN" ]; then
@@ -111,7 +119,35 @@ jobs:
           echo "--- Bundled ffprobe ---"
           file "$FFPROBE_BIN"
           file "$FFPROBE_BIN" | grep -q "${{ matrix.expected_macho }}"
-          "$FFPROBE_BIN" -version | head -n 2
+
+          HOST_ARCH="$(node -p 'process.arch')"
+          CAN_RUN=false
+          if [ "${{ matrix.arch }}" = "$HOST_ARCH" ]; then
+            CAN_RUN=true
+          elif [ "${{ matrix.arch }}" = "x64" ] && [ "$HOST_ARCH" = "arm64" ]; then
+            if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+              softwareupdate --install-rosetta --agree-to-license || true
+            fi
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then
+              CAN_RUN=true
+            fi
+          fi
+
+          if [ "$CAN_RUN" = "true" ]; then
+            echo "--- Executing bundled ffmpeg & ffprobe ---"
+            "$FFMPEG_BIN" -version | head -n 2
+            "$FFPROBE_BIN" -version | head -n 2
+            FILTERS="$("$FFMPEG_BIN" -hide_banner -filters 2>&1)"
+            for req in hqdn3d eq curves colorbalance vibrance unsharp cas; do
+              echo "$FILTERS" | grep -qE "[[:space:]]${req}[[:space:]]" || {
+                echo "ERROR: Missing required FFmpeg filter: $req"
+                exit 1
+              }
+            done
+            echo "All required FFmpeg filters verified: hqdn3d eq curves colorbalance vibrance unsharp cas"
+          else
+            echo "Skipping cross-arch binary execution (Rosetta unavailable); Mach-O architecture verified via file."
+          fi
 
           echo "--- Codesign verification ---"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
