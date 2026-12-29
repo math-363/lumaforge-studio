@@ -316,18 +316,80 @@ export const ArRadarScanner: React.FC<ArRadarScannerProps> = ({ compact = false 
   </svg>
 );
 
-export const MosaicSystemsMark: React.FC = () => (
+interface MosaicSystemsMarkProps {
+  size?: number;
+}
+
+export const MosaicSystemsMark: React.FC<MosaicSystemsMarkProps> = ({ size = 18 }) => (
   <svg
     className="mosaic-mark"
-    width="14"
-    height="14"
-    viewBox="0 0 14 14"
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
     fill="none"
     aria-hidden="true"
   >
-    <rect x="0.5" y="0.5" width="5.5" height="5.5" rx="0.8" fill="#00f0ff" />
-    <rect x="8" y="0.5" width="5.5" height="5.5" rx="0.8" fill="#fcee0a" />
-    <rect x="0.5" y="8" width="5.5" height="5.5" rx="0.8" fill="#ff0055" />
-    <rect x="8" y="8" width="5.5" height="5.5" rx="0.8" fill="#39ff14" />
+    <polygon
+      points="61.50,32.00 46.75,57.55 17.25,57.55 2.50,32.00 17.25,6.45 46.75,6.45"
+      fill="#05060b"
+      stroke="#00f0ff"
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="47.80,24.00 54.73,28.00 54.73,36.00 47.80,40.00 40.87,36.00 40.87,28.00"
+      fill="#162138"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="39.90,37.68 46.83,41.68 46.83,49.68 39.90,53.68 32.97,49.68 32.97,41.68"
+      fill="#111a2e"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="24.10,37.68 31.03,41.68 31.03,49.68 24.10,53.68 17.17,49.68 17.17,41.68"
+      fill="#162138"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="16.20,24.00 23.13,28.00 23.13,36.00 16.20,40.00 9.27,36.00 9.27,28.00"
+      fill="#111a2e"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="24.10,10.32 31.03,14.32 31.03,22.32 24.10,26.32 17.17,22.32 17.17,14.32"
+      fill="#162138"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="39.90,10.32 46.83,14.32 46.83,22.32 39.90,26.32 32.97,22.32 32.97,14.32"
+      fill="#111a2e"
+      stroke="#00f0ff"
+      strokeOpacity="0.65"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
+    <polygon
+      points="32.00,24.00 38.93,28.00 38.93,36.00 32.00,40.00 25.07,36.00 25.07,28.00"
+      fill="#fcee0a"
+      stroke="#fff44f"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
+    />
   </svg>
 );

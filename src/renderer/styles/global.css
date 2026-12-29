@@ -71,7 +71,7 @@
   --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
 
   --header-height: 54px;
-  --footer-height: 28px;
+  --footer-height: 32px;
   accent-color: var(--neon-cyan);
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -374,6 +374,9 @@ select {
 }
 
 .brand-hud-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-weight: 600;
@@ -648,6 +651,12 @@ select {
 
 .telemetry-accent-pink {
   color: var(--neon-pink);
+}
+
+.telemetry-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .hero-grid {
@@ -1889,6 +1898,9 @@ select {
 }
 
 .success-attribution {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -1979,6 +1991,11 @@ select {
 
 .mosaic-mark {
   flex-shrink: 0;
+  filter: drop-shadow(0 0 5px rgba(0, 240, 255, 0.35));
+}
+
+:root[data-theme='light'] .mosaic-mark {
+  filter: drop-shadow(0 1px 2px rgba(8, 13, 26, 0.22));
 }
 
 .footer-right {

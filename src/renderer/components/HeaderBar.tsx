@@ -2,7 +2,7 @@ import React from 'react';
 import { FolderOpen, Monitor, Moon, Sun } from 'lucide-react';
 import { formatDuration, formatResolutionLabel } from '../../shared/formats';
 import type { ThemePreference, VideoProbeInfo } from '../../shared/types';
-import { LumaBrandEmblem } from './CyberGraphics';
+import { LumaBrandEmblem, MosaicSystemsMark } from './CyberGraphics';
 
 interface HeaderBarProps {
   probe: VideoProbeInfo | null;
@@ -32,7 +32,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             LUMAFORGE
           </span>
           <span className="brand-hud-sub">
-            AR.HUD // VIDEO ENHANCE · MOSAIC SYSTEMS
+            <span>AR.HUD // VIDEO ENHANCE ·</span>
+            <MosaicSystemsMark size={16} />
+            <span>MOSAIC SYSTEMS</span>
           </span>
         </div>
       </div>

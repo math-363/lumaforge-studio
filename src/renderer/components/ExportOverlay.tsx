@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle2, FolderOpen, RefreshCw, Sparkles } from 'lucide-react';
 import { formatBytes, formatDuration } from '../../shared/formats';
 import type { ExportProgressEvent, ExportResult, VideoProbeInfo } from '../../shared/types';
-import { ArCornerReticles, ArRadarScanner } from './CyberGraphics';
+import { ArCornerReticles, ArRadarScanner, MosaicSystemsMark } from './CyberGraphics';
 
 interface ExportOverlayProps {
   probe: VideoProbeInfo;
@@ -49,7 +49,8 @@ export const ExportOverlay: React.FC<ExportOverlayProps> = ({
             </div>
             <div className="success-path">{result.outputPath}</div>
             <div className="success-attribution">
-              Processed locally by LumaForge Studio · Mosaic Systems
+              <MosaicSystemsMark size={16} />
+              <span>Processed locally by LumaForge Studio · Mosaic Systems</span>
             </div>
           </div>
 

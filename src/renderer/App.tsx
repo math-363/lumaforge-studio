@@ -443,7 +443,7 @@ export const App: React.FC = () => {
 
       <footer className="app-footer">
         <span className="footer-left">
-          <MosaicSystemsMark />
+          <MosaicSystemsMark size={20} />
           <span>MOSAIC SYSTEMS // VISUAL ENHANCEMENT DIVISION</span>
         </span>
         <span className="footer-right">

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Film, FolderOpen, Maximize2, ShieldCheck, Zap } from 'lucide-react';
 import type { EnhancementPreset, UpscaleTarget } from '../../shared/types';
-import { ArCornerReticles, LumaBotMascot } from './CyberGraphics';
+import { ArCornerReticles, LumaBotMascot, MosaicSystemsMark } from './CyberGraphics';
 
 interface DropZoneProps {
   isDragging: boolean;
@@ -20,7 +20,10 @@ export const DropZone: React.FC<DropZoneProps> = ({ isDragging, onChooseVideo })
         <div className="telemetry-strip" aria-label="Engine telemetry">
           <span>NET.AR // LUMAFORGE-BOT v1.1</span>
           <span>ENGINE: AUTO-LUMA + DEBAND + CAS + LANCZOS</span>
-          <span className="telemetry-accent-pink">BY MOSAIC SYSTEMS</span>
+          <span className="telemetry-brand telemetry-accent-pink">
+            <MosaicSystemsMark size={18} />
+            <span>BY MOSAIC SYSTEMS</span>
+          </span>
         </div>
 
         <div className="hero-grid">
