@@ -7,7 +7,6 @@ options:
 
 settings:
   base:
-    PRODUCT_NAME: LumaForge Studio
     MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.10"
@@ -24,6 +23,7 @@ targets:
       - path: LumaForge
     settings:
       base:
+        PRODUCT_NAME: LumaForge Studio
         PRODUCT_BUNDLE_IDENTIFIER: com.mosaicsystems.lumaforge.ios
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
@@ -45,6 +45,7 @@ targets:
       - target: LumaForge
     settings:
       base:
+        PRODUCT_NAME: LumaForgeTests
         GENERATE_INFOPLIST_FILE: YES
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LumaForge Studio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LumaForge Studio"
         BUNDLE_LOADER: "$(TEST_HOST)"
