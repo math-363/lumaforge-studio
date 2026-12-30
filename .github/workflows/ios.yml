@@ -22,8 +22,9 @@ jobs:
 
       - name: Select Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer || sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          ls -d /Applications/Xcode*.app || true
           xcodebuild -version
+          xcodebuild -showsdks
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -35,9 +36,14 @@ jobs:
       - name: Run unit tests on iPhone Simulator
         working-directory: ios
         run: |
-          SIM_DEST=$(xcrun simctl list devices available | grep -m1 "iPhone" | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/' || true)
-          if [ -n "$SIM_DEST" ]; then
-            DESTINATION="platform=iOS Simulator,id=$SIM_DEST"
+          xcodebuild -showdestinations -project LumaForge.xcodeproj -scheme LumaForge
+          SIM_ID=$(xcodebuild -showdestinations -project LumaForge.xcodeproj -scheme LumaForge 2>/dev/null \
+            | grep "platform:iOS Simulator" \
+            | grep -v "placeholder" \
+            | grep -m1 "iPhone" \
+            | sed -E 's/.*id:([^,}]+).*/\1/' || true)
+          if [ -n "$SIM_ID" ]; then
+            DESTINATION="platform=iOS Simulator,id=$SIM_ID"
           else
             DESTINATION="platform=iOS Simulator,name=iPhone 16"
           fi
