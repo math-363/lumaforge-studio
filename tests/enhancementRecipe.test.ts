@@ -79,7 +79,7 @@ describe('solveEnhancementRecipe', () => {
     expect(recipe.params.curves.y22).toBeGreaterThan(0.24);
     expect(recipe.filterChain).toContain('eq=');
     expect(recipe.filterChain).toContain('curves=');
-    expect(recipe.filterChain).toContain('unsharp=19:19:');
+    expect(recipe.filterChain).toContain('unsharp=13:13:');
     expect(recipe.filterChain).toContain('unsharp=5:5:');
     expect(recipe.filterChain).toContain('cas=strength=');
     expect(recipe.badges.find((b) => b.pillar === 'lighting')?.detail).toMatch(/Shadow lift/);
@@ -255,7 +255,7 @@ describe('filterGraph helpers', () => {
     });
     const denoiseIdx = chain.indexOf('hqdn3d=');
     const scaleIdx = chain.indexOf('scale=1920:1080:flags=lanczos');
-    const clarityIdx = chain.indexOf('unsharp=19:19:');
+    const clarityIdx = chain.indexOf('unsharp=13:13:');
     const casIdx = chain.indexOf('cas=strength=');
     expect(scaleIdx).toBeGreaterThan(denoiseIdx);
     expect(clarityIdx).toBeGreaterThan(scaleIdx);

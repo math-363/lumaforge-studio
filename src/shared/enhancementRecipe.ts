@@ -462,7 +462,7 @@ export function solveEnhancementRecipe(
     magnitude: sColor > 0 ? classifyMagnitude(colorMag) : 'none',
   });
 
-  // 4. Wide-Radius Clarity (19x19 local contrast / 3D structure)
+  // 4. Wide-Radius Clarity (13x13 max-radius local contrast / 3D structure)
   let clarityDetail = 'Off';
   let clarityMag = 0;
 

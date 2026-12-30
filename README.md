@@ -13,7 +13,7 @@ When you drop or open a video, LumaForge Studio samples frames across the clip (
 | **Lighting & Exposure** | Underexposed shadows, crushed darks, or hot highlights | `eq` gamma/brightness + highlight-safe levels lift |
 | **Contrast & Haze** | Washed-out blacks (`p02`), dull whites (`p98`), and narrow dynamic range | 6-point levels-anchored filmic S-curve `curves` + adaptive `eq` contrast |
 | **Color & White Balance** | Warm/cool & green/magenta casts + dull saturation (with HDR compensation) | 3-way shadow/mid/highlight `colorbalance` + skin-safe `vibrance` + `eq` saturation |
-| **Clarity & Micro-Detail** | Flat midtones and soft optical textures | Wide-radius `unsharp` (`19×19`) + fine `unsharp` (`5×5`) |
+| **Clarity & Micro-Detail** | Flat midtones and soft optical textures | Wide-radius `unsharp` (`13×13`) + fine `unsharp` (`5×5`) |
 | **Sharpness** | Edge softness (noise-guarded) | Contrast-Adaptive Sharpening (`cas`) |
 
 ### 4 One-Click Look Modes

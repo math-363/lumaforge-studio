@@ -94,7 +94,7 @@ export interface BuildFilterChainOptions {
  * Assembles a syntax-safe, studio-grade FFmpeg filtergraph minimizing YUV <-> RGB conversions:
  * format=yuv420p -> hqdn3d -> deband -> [optional upscale/even scale] -> eq ->
  * [6-point levels+S-curve -> colorbalance (S/M/H) -> vibrance] ->
- * format=yuv420p (only when needed) -> unsharp 19x19 (clarity) -> unsharp 5x5 (detail) -> cas (sharpness).
+ * format=yuv420p (only when needed) -> unsharp 13x13 (clarity) -> unsharp 5x5 (detail) -> cas (sharpness).
  */
 export function buildFfmpegFilterChain(
   params: ComputedFilterParams,
@@ -255,7 +255,7 @@ export function buildFfmpegFilterChain(
 
   if (hasClarity) {
     // Wide-radius separable luma unsharp enhances dramatic local midtone contrast ("clarity")
-    stages.push(`unsharp=19:19:${formatFilterNum(clamp(params.clarity, -0.5, 1.1), 3)}:3:3:0`);
+    stages.push(`unsharp=13:13:${formatFilterNum(clamp(params.clarity, -0.5, 1.1), 3)}:3:3:0`);
   }
 
   if (hasMicroDetail) {
