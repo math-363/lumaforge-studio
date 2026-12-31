@@ -228,9 +228,11 @@ export function analyzeRgb24Frame(
   const darkDamp = avgRGB < 0.14 ? clamp01((avgRGB - 0.04) / 0.1) : 1;
   const whiteBalanceConfidence = clamp01(midCoverage * extremeSatDamp * darkDamp);
 
-  // 2D discrete Laplacian sharpness + Immerkaer 3x3 noise variance on smooth regions
+  // 2D discrete Laplacian sharpness + active-edge acutance + Immerkaer 3x3 noise variance on smooth regions
   let lapAbsSum = 0;
   let lapCount = 0;
+  let edgeAcutanceSum = 0;
+  let edgePixelCount = 0;
   let noiseAbsSum = 0;
   let noiseSmoothCount = 0;
   let fallbackNoiseAbsSum = 0;
@@ -268,9 +270,14 @@ export function analyzeRgb24Frame(
       fallbackNoiseCount += 1;
 
       // Sobel gradient magnitude to isolate flat/low-texture patches for true sensor noise
+      // and active edges for blur-sensitive optical acutance
       const gx = -pTL + pTR - 2 * pML + 2 * pMR - pBL + pBR;
       const gy = -pTL - 2 * pTC - pTR + pBL + 2 * pBC + pBR;
       const gradMag = Math.abs(gx) + Math.abs(gy);
+      if (gradMag >= 0.1) {
+        edgeAcutanceSum += lap / (gradMag * 0.5 + 0.06);
+        edgePixelCount += 1;
+      }
       if (gradMag < 0.22) {
         noiseAbsSum += immerkaer;
         noiseSmoothCount += 1;
@@ -280,7 +287,11 @@ export function analyzeRgb24Frame(
 
   // Normalized mean Laplacian (empirical sharp photo sits ~0.04–0.12)
   const rawLaplacian = lapCount > 0 ? lapAbsSum / lapCount : 0;
-  const edgeSharpness = clamp01(rawLaplacian / 0.14);
+  const globalSharp = clamp01(rawLaplacian / 0.14);
+  const edgeSharpness =
+    edgePixelCount >= Math.max(16, pixelCount * 0.01)
+      ? clamp01(globalSharp * 0.45 + clamp01(edgeAcutanceSum / edgePixelCount / 0.95) * 0.55)
+      : globalSharp;
 
   // Immerkaer standard deviation estimate: sigma = sqrt(pi/2) / 6 * mean(|conv|)
   const useSmooth = noiseSmoothCount >= Math.max(24, pixelCount * 0.08);

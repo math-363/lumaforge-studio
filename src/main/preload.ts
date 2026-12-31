@@ -5,6 +5,7 @@ import type {
   ExportProgressEvent,
   ExportRequest,
   LumaForgeApi,
+  UpscaleTarget,
 } from '../shared/types';
 
 const api: LumaForgeApi = {
@@ -13,8 +14,14 @@ const api: LumaForgeApi = {
   saveVideoDialog: (defaultPath: string, codec: ExportCodec) =>
     ipcRenderer.invoke('dialog:saveVideo', defaultPath, codec),
   analyzeVideo: (filePath: string) => ipcRenderer.invoke('video:analyze', filePath),
-  renderPreview: (filePath: string, timestampSec: number, recipe: EnhancementRecipe) =>
-    ipcRenderer.invoke('video:preview', filePath, timestampSec, recipe),
+  renderPreview: (
+    filePath: string,
+    timestampSec: number,
+    recipe: EnhancementRecipe,
+    upscale?: UpscaleTarget,
+  ) => ipcRenderer.invoke('video:preview', filePath, timestampSec, recipe, upscale),
+  renderMotionPreview: (filePath: string, timestampSec: number, recipe: EnhancementRecipe) =>
+    ipcRenderer.invoke('video:motionPreview', filePath, timestampSec, recipe),
   exportVideo: (request: ExportRequest) => ipcRenderer.invoke('video:export', request),
   cancelExport: () => ipcRenderer.invoke('video:cancelExport'),
   revealInFileManager: (filePath: string) => ipcRenderer.invoke('shell:revealFile', filePath),

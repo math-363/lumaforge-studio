@@ -36,6 +36,7 @@ function extractPpmFrame(
   filePath: string,
   timestampSec: number,
   useSeek: boolean,
+  vf = "scale='trunc(min(512,iw)/2)*2':-2:flags=bicubic",
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const args: string[] = ['-hide_banner', '-v', 'error'];
@@ -48,7 +49,7 @@ function extractPpmFrame(
       '-frames:v',
       '1',
       '-vf',
-      "scale='trunc(min(320,iw)/2)*2':-2:flags=area",
+      vf,
       '-pix_fmt',
       'rgb24',
       '-f',
@@ -97,12 +98,28 @@ function extractPpmFrame(
   });
 }
 
+function extractNativeCropPpmFrame(
+  ffmpegPath: string,
+  filePath: string,
+  timestampSec: number,
+  useSeek: boolean,
+): Promise<Buffer> {
+  return extractPpmFrame(
+    ffmpegPath,
+    filePath,
+    timestampSec,
+    useSeek,
+    "crop='trunc(min(480,iw)/2)*2':'trunc(min(360,ih)/2)*2'",
+  );
+}
+
 export async function analyzeVideo(
   filePath: string,
   probe: VideoProbeInfo,
 ): Promise<VideoVisualMetrics> {
   const ffmpegPath = await requireMediaToolPath('ffmpeg');
   const candidateTimestamps = computeSampleTimestamps(probe.durationSec);
+  const useNativeCrop = probe.width > 640 || probe.height > 480;
 
   const frameMetrics: FrameVisualMetrics[] = [];
   const successfulTimestamps: number[] = [];
@@ -114,8 +131,34 @@ export async function analyzeVideo(
         ppmBuffer = await extractPpmFrame(ffmpegPath, filePath, 0, false);
       }
       const decoded = parsePpmRgb24(ppmBuffer);
-      const metrics = analyzeRgb24Frame(decoded.pixels, decoded.width, decoded.height);
-      frameMetrics.push(metrics);
+      const fullMetrics = analyzeRgb24Frame(decoded.pixels, decoded.width, decoded.height);
+
+      let mergedMetrics = fullMetrics;
+      if (useNativeCrop) {
+        try {
+          const cropPpm = await extractNativeCropPpmFrame(ffmpegPath, filePath, ts, true);
+          if (cropPpm.length >= 16) {
+            const cropDecoded = parsePpmRgb24(cropPpm);
+            const cropMetrics = analyzeRgb24Frame(
+              cropDecoded.pixels,
+              cropDecoded.width,
+              cropDecoded.height,
+            );
+            mergedMetrics = {
+              ...fullMetrics,
+              noiseLevel: Math.max(fullMetrics.noiseLevel, cropMetrics.noiseLevel),
+              edgeSharpness:
+                cropMetrics.lumaStdDev > 0.025
+                  ? cropMetrics.edgeSharpness
+                  : Math.min(fullMetrics.edgeSharpness, cropMetrics.edgeSharpness),
+            };
+          }
+        } catch {
+          // Ignore optional native crop extraction failures and keep full-frame stats
+        }
+      }
+
+      frameMetrics.push(mergedMetrics);
       successfulTimestamps.push(ts);
     } catch {
       // Skip an unreadable timestamp and continue with remaining samples

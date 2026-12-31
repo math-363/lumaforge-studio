@@ -10,7 +10,8 @@ import type {
   VideoVisualMetrics,
 } from './types';
 
-export const DEFAULT_STRENGTH = 75;
+export const DEFAULT_STRENGTH = 80;
+export const MAX_STRENGTH = 125;
 export const DEFAULT_PRESET: EnhancementPreset = 'supercharge';
 
 interface PresetProfile {
@@ -18,6 +19,7 @@ interface PresetProfile {
   light: number;
   contrast: number;
   color: number;
+  localContrast: number;
   clarity: number;
   detail: number;
   sharp: number;
@@ -31,59 +33,77 @@ export const ENHANCEMENT_PRESETS: Array<{
   label: string;
   shortDesc: string;
 }> = [
-  { key: 'supercharge', label: 'Supercharge', shortDesc: 'Bold dehaze, pop, clarity & crisp detail' },
-  { key: 'natural', label: 'Natural Pro', shortDesc: 'Clean, faithful studio polish' },
-  { key: 'cinema', label: 'Cinema HDR', shortDesc: 'Deep contrast, lush color & filmic tone' },
+  { key: 'supercharge', label: 'Supercharge', shortDesc: 'Bold dehaze, 3D clarity, pop & crisp detail' },
+  { key: 'ultra', label: 'Ultra Crisp', shortDesc: 'Maximum optical punch, deep contrast & edge crispness' },
+  { key: 'cinema', label: 'Cinema HDR', shortDesc: 'Deep contrast, lush color & filmic split tone' },
   { key: 'lowlight', label: 'Low-Light Rescue', shortDesc: 'Strong shadow lift, denoise & deband' },
+  { key: 'natural', label: 'Natural Pro', shortDesc: 'Clean, faithful studio polish' },
 ];
 
 const PRESET_PROFILES: Record<EnhancementPreset, PresetProfile> = {
   supercharge: {
     label: 'Supercharge',
-    light: 1.25,
-    contrast: 1.38,
-    color: 1.35,
-    clarity: 1.48,
-    detail: 1.38,
-    sharp: 1.42,
+    light: 1.28,
+    contrast: 1.42,
+    color: 1.42,
+    localContrast: 1.38,
+    clarity: 1.45,
+    detail: 1.42,
+    sharp: 1.45,
     denoise: 1.15,
-    deband: 1.0,
+    deband: 1.05,
     cinemaSplit: 0,
   },
-  natural: {
-    label: 'Natural Pro',
-    light: 0.92,
-    contrast: 0.9,
-    color: 0.88,
-    clarity: 0.72,
-    detail: 0.65,
-    sharp: 0.75,
-    denoise: 0.95,
-    deband: 0.6,
+  ultra: {
+    label: 'Ultra Crisp',
+    light: 1.35,
+    contrast: 1.58,
+    color: 1.58,
+    localContrast: 1.65,
+    clarity: 1.65,
+    detail: 1.6,
+    sharp: 1.62,
+    denoise: 1.2,
+    deband: 1.15,
     cinemaSplit: 0,
   },
   cinema: {
     label: 'Cinema HDR',
-    light: 1.08,
-    contrast: 1.42,
-    color: 1.25,
+    light: 1.12,
+    contrast: 1.48,
+    color: 1.32,
+    localContrast: 1.32,
     clarity: 1.28,
-    detail: 1.05,
-    sharp: 1.18,
-    denoise: 1.1,
-    deband: 1.1,
+    detail: 1.12,
+    sharp: 1.22,
+    denoise: 1.12,
+    deband: 1.15,
     cinemaSplit: 1,
   },
   lowlight: {
     label: 'Low-Light Rescue',
-    light: 1.65,
-    contrast: 1.18,
-    color: 1.18,
-    clarity: 1.15,
-    detail: 0.95,
-    sharp: 1.05,
-    denoise: 1.75,
-    deband: 1.35,
+    light: 1.72,
+    contrast: 1.22,
+    color: 1.22,
+    localContrast: 1.25,
+    clarity: 1.18,
+    detail: 0.98,
+    sharp: 1.08,
+    denoise: 1.85,
+    deband: 1.4,
+    cinemaSplit: 0,
+  },
+  natural: {
+    label: 'Natural Pro',
+    light: 0.95,
+    contrast: 0.92,
+    color: 0.92,
+    localContrast: 0.72,
+    clarity: 0.75,
+    detail: 0.7,
+    sharp: 0.78,
+    denoise: 0.95,
+    deband: 0.7,
     cinemaSplit: 0,
   },
 };
@@ -93,7 +113,7 @@ export function createDefaultEnhancementSettings(
   preset: EnhancementPreset = DEFAULT_PRESET,
 ): EnhancementSettings {
   return {
-    strength: clamp(strength, 0, 100),
+    strength: clamp(strength, 0, MAX_STRENGTH),
     preset,
     overrides: {
       enabled: {
@@ -159,6 +179,7 @@ function identityParams(): ComputedFilterParams {
       bh: 0,
     },
     vibrance: 0,
+    localContrast: 0,
     clarity: 0,
     microDetail: 0,
     sharpness: 0,
@@ -173,12 +194,12 @@ function pillarScale(
   if (baseStrength <= 0) return 0;
   if (!settings.overrides.enabled[key]) return 0;
   const bias = clamp(settings.overrides.bias?.[key] ?? 0, -1, 1);
-  return clamp(baseStrength * (1 + bias * 0.45), 0, 1.35);
+  return clamp(baseStrength * (1 + bias * 0.65), 0, 1.85);
 }
 
 /**
- * Automatically derives a supercharged, artifact-free FFmpeg enhancement recipe
- * tailored to the analyzed frame statistics, Look Mode preset, HDR flag, and Strength (0–100%).
+ * Automatically derives a high-impact, artifact-free FFmpeg mastering recipe
+ * tailored to the analyzed frame statistics, Look Mode preset, HDR flag, and Strength (0–125%).
  */
 export function solveEnhancementRecipe(
   metrics: VideoVisualMetrics,
@@ -186,7 +207,8 @@ export function solveEnhancementRecipe(
 ): EnhancementRecipe {
   const presetKey: EnhancementPreset = settings.preset ?? DEFAULT_PRESET;
   const profile = PRESET_PROFILES[presetKey] ?? PRESET_PROFILES.supercharge;
-  const normalizedStrength = clamp(settings.strength, 0, 100) / 100;
+  const clampedStrength = clamp(settings.strength, 0, MAX_STRENGTH);
+  const normalizedStrength = clampedStrength / 100;
   const params = identityParams();
 
   if (normalizedStrength <= 0.001) {
@@ -227,7 +249,7 @@ export function solveEnhancementRecipe(
   const headlineNotes: string[] = [];
   const badges: ImprovementBadge[] = [];
 
-  // 1. Lighting & Exposure (adaptive shadow lift / highlight recovery / balanced brilliance)
+  // 1. Lighting & Exposure (adaptive shadow lift / highlight recovery / dynamic tone lift)
   let deltaY22 = 0;
   let deltaY50 = 0;
   let deltaY78 = 0;
@@ -237,25 +259,25 @@ export function solveEnhancementRecipe(
   if (sLight > 0) {
     const targetMid = presetKey === 'cinema' ? 0.45 : 0.48;
     const isUnderexposed =
-      metrics.medianLuma < 0.45 || metrics.shadowRatio > 0.25 || presetKey === 'lowlight';
+      metrics.medianLuma < 0.46 || metrics.shadowRatio > 0.24 || presetKey === 'lowlight';
     const isOverexposed =
-      presetKey !== 'lowlight' && (metrics.medianLuma > 0.6 || metrics.highlightRatio > 0.14);
+      presetKey !== 'lowlight' && (metrics.medianLuma > 0.59 || metrics.highlightRatio > 0.13);
 
     if (isUnderexposed && !isOverexposed) {
       const deficit = clamp((targetMid - metrics.medianLuma) / 0.34, 0, 1);
       const shadowPush = clamp((metrics.shadowRatio - 0.16) / 0.52, 0, 1);
-      const baseLift = presetKey === 'lowlight' ? 0.28 : 0.14;
+      const baseLift = presetKey === 'lowlight' ? 0.32 : 0.18;
       const liftAmt = clamp(deficit * 0.72 + shadowPush * 0.42, baseLift, 1);
 
-      const gammaGain = liftAmt * 0.3 * profile.light * sLight;
-      params.eq.gamma = clamp(1 + gammaGain, 1, 1.56);
-      params.eq.brightness = clamp(liftAmt * 0.052 * profile.light * sLight, 0, 0.085);
-      deltaY22 += liftAmt * 0.072 * profile.light * sLight;
-      deltaY50 += liftAmt * 0.038 * profile.light * sLight;
+      const gammaGain = liftAmt * 0.34 * profile.light * sLight;
+      params.eq.gamma = clamp(1 + gammaGain, 1, 1.68);
+      params.eq.brightness = clamp(liftAmt * 0.056 * profile.light * sLight, 0, 0.095);
+      deltaY22 += liftAmt * 0.078 * profile.light * sLight;
+      deltaY50 += liftAmt * 0.042 * profile.light * sLight;
       // Protect bright lights/skies from clipping when boosting shadows
-      deltaY78 -= metrics.highlightRatio > 0.06 ? 0.028 * sLight : 0;
+      deltaY78 -= metrics.highlightRatio > 0.05 ? 0.032 * sLight : 0;
 
-      const liftPct = Math.round(clamp(gammaGain * 100, 1, 65));
+      const liftPct = Math.round(clamp(gammaGain * 100, 1, 72));
       lightingDetail = `Shadow lift +${liftPct}%`;
       lightingMag = clamp(liftAmt * profile.light * sLight, 0, 1);
       if (lightingMag >= 0.25) headlineNotes.push('lifted dark shadows');
@@ -264,21 +286,22 @@ export function solveEnhancementRecipe(
       const hiPush = clamp((metrics.highlightRatio - 0.06) / 0.38, 0, 1);
       const pullAmt = clamp(excess * 0.72 + hiPush * 0.38, 0.14, 1);
 
-      params.eq.gamma = clamp(1 - pullAmt * 0.18 * profile.light * sLight, 0.78, 0.98);
-      params.eq.brightness = -clamp(pullAmt * 0.032 * profile.light * sLight, 0, 0.06);
-      deltaY78 -= pullAmt * 0.065 * profile.light * sLight;
-      deltaY50 -= pullAmt * 0.025 * sLight;
+      params.eq.gamma = clamp(1 - pullAmt * 0.2 * profile.light * sLight, 0.74, 0.98);
+      params.eq.brightness = -clamp(pullAmt * 0.035 * profile.light * sLight, 0, 0.065);
+      deltaY78 -= pullAmt * 0.072 * profile.light * sLight;
+      deltaY50 -= pullAmt * 0.028 * sLight;
 
-      const pullPct = Math.round(pullAmt * 26 * profile.light * sLight);
+      const pullPct = Math.round(pullAmt * 28 * profile.light * sLight);
       lightingDetail = `Highlights −${pullPct}%`;
       lightingMag = clamp(pullAmt * profile.light * sLight, 0, 1);
       if (lightingMag >= 0.22) headlineNotes.push('recovered bright highlights');
     } else {
-      params.eq.gamma = clamp(1 + 0.032 * profile.light * sLight, 1, 1.09);
-      deltaY22 += 0.015 * profile.light * sLight;
-      deltaY78 += 0.008 * sLight;
-      lightingDetail = 'Balanced brilliance';
-      lightingMag = clamp(0.24 * profile.light * sLight, 0, 1);
+      const shadowOpen = clamp(0.055 + metrics.shadowRatio * 0.22, 0.055, 0.11);
+      params.eq.gamma = clamp(1 + shadowOpen * profile.light * sLight, 1, 1.22);
+      deltaY22 += 0.022 * profile.light * sLight;
+      deltaY78 += 0.014 * sLight;
+      lightingDetail = 'Dynamic tone lift';
+      lightingMag = clamp(0.32 * profile.light * sLight, 0, 1);
     }
   }
   badges.push({
@@ -297,33 +320,42 @@ export function solveEnhancementRecipe(
   if (sContrast > 0) {
     const lowRangeDeficit = clamp((0.82 - metrics.dynamicRange) / 0.5, 0, 1);
     const flatStdDeficit = clamp((0.24 - metrics.lumaStdDev) / 0.15, 0, 1);
-    const hazeBlacks = clamp((metrics.p02Luma - 0.025) / 0.24, 0, 1);
-    const dullWhites = clamp((0.95 - metrics.p98Luma) / 0.28, 0, 1);
+    const hazeBlacks = clamp(
+      Math.max((metrics.p02Luma - 0.02) / 0.22, (metrics.p05Luma - 0.055) / 0.25),
+      0,
+      1,
+    );
+    const dullWhites = clamp(
+      Math.max((0.96 - metrics.p98Luma) / 0.26, (0.9 - metrics.p95Luma) / 0.28),
+      0,
+      1,
+    );
 
     const punchAmt = clamp(
-      lowRangeDeficit * 0.52 + flatStdDeficit * 0.48 + hazeBlacks * 0.25,
-      0.2,
+      0.32 + lowRangeDeficit * 0.42 + flatStdDeficit * 0.36 + hazeBlacks * 0.25,
+      0.42,
       1,
     );
 
     const cScale = sContrast * profile.contrast * hdrContrastBoost;
-    params.eq.contrast = clamp(1 + lerp(0.05, 0.22, punchAmt) * cScale, 1, 1.38);
+    params.eq.contrast = clamp(1 + lerp(0.11, 0.26, punchAmt) * cScale, 1, 1.48);
 
     // True black-point anchor (pulls raised/hazy shadows down to genuine rich black)
     if (hazeBlacks > 0.04) {
-      xBlack = clamp(hazeBlacks * 0.12 * cScale, 0, 0.12);
-      deltaY22 -= hazeBlacks * 0.042 * cScale;
+      xBlack = clamp(hazeBlacks * 0.13 * cScale, 0, 0.135);
+      deltaY22 -= hazeBlacks * 0.048 * cScale;
     } else {
-      xBlack = clamp(0.01 * cScale, 0, 0.022);
-      deltaY22 -= (presetKey === 'cinema' ? 0.028 : 0.016) * punchAmt * cScale;
+      xBlack = clamp(0.02 * cScale, 0, 0.038);
+      deltaY22 -= (presetKey === 'cinema' ? 0.036 : 0.026) * punchAmt * cScale;
     }
 
     // True white-point anchor (expands dull highlights to crisp luminance ceiling)
     if (dullWhites > 0.05) {
-      xWhite = clamp(1 - dullWhites * 0.11 * cScale, 0.88, 1);
-      deltaY78 += dullWhites * 0.042 * cScale;
+      xWhite = clamp(1 - dullWhites * 0.12 * cScale, 0.865, 1);
+      deltaY78 += dullWhites * 0.046 * cScale;
     } else {
-      deltaY78 += (presetKey === 'cinema' ? 0.014 : 0.024) * punchAmt * cScale;
+      xWhite = clamp(1 - 0.015 * cScale, 0.96, 1);
+      deltaY78 += (presetKey === 'cinema' ? 0.022 : 0.034) * punchAmt * cScale;
     }
 
     contrastMag = clamp(punchAmt * cScale * 0.85, 0, 1);
@@ -420,29 +452,29 @@ export function solveEnhancementRecipe(
     params.colorbalance.bm = clamp(bm, -0.2, 0.2);
     params.colorbalance.gh = clamp(gm * 0.6, -0.06, 0.06);
 
-    // Rich skin-safe vibrance boosted for flat/HDR scenes, damped when correcting color casts
-    const dullFactor = clamp((0.46 - metrics.meanSaturation) / 0.34, 0, 1);
+    // Rich skin-safe vibrance boosted for flat/normal/HDR scenes, strongly damped when correcting color casts
+    const dullFactor = clamp((0.55 - metrics.meanSaturation) / 0.38, 0, 1);
     const vividGuard =
       metrics.p90Saturation > 0.8 ? clamp(1 - (metrics.p90Saturation - 0.8) / 0.2, 0.42, 1) : 1;
     const wbActive = Math.abs(wcCorr) >= 0.03;
-    const wbSatDamp = wbActive ? 0.4 : 1;
-    const wbVibDamp = wbActive ? 0.5 : 1;
+    const wbSatDamp = wbActive ? 0.28 : 1;
+    const wbVibDamp = wbActive ? 0.35 : 1;
 
     const cScale = sColor * profile.color * hdrVibranceBoost;
     params.vibrance = clamp(
-      lerp(0.11, 0.34, dullFactor) * vividGuard * wbVibDamp * cScale,
+      lerp(0.24, 0.48, dullFactor) * vividGuard * wbVibDamp * cScale,
       0,
-      0.52,
+      0.82,
     );
     params.eq.saturation = clamp(
-      1 + lerp(0.035, 0.16, dullFactor) * vividGuard * wbSatDamp * cScale,
+      1 + lerp(0.09, 0.22, dullFactor) * vividGuard * wbSatDamp * cScale,
       1,
-      1.26,
+      1.38,
     );
 
     const wbMagnitude =
       Math.max(Math.abs(params.colorbalance.rm), Math.abs(params.colorbalance.bm)) / 0.12;
-    const satMagnitude = params.vibrance / 0.38;
+    const satMagnitude = params.vibrance / 0.48;
     colorMag = clamp(Math.max(wbMagnitude, satMagnitude), 0, 1);
 
     const vibPct = Math.round(params.vibrance * 100);
@@ -462,23 +494,32 @@ export function solveEnhancementRecipe(
     magnitude: sColor > 0 ? classifyMagnitude(colorMag) : 'none',
   });
 
-  // 4. Wide-Radius Clarity (13x13 max-radius local contrast / 3D structure)
+  // 4. Dual-Scale 3D Clarity (wide-radius sigma=22 local contrast + 13x13 structure)
   let clarityDetail = 'Off';
   let clarityMag = 0;
 
   if (sClarity > 0) {
-    const hazeNeed = clamp((0.82 - metrics.dynamicRange) / 0.48, 0, 1);
-    const softnessNeed = clamp((0.6 - metrics.edgeSharpness) / 0.5, 0, 1);
+    const hazeNeed = clamp((0.88 - metrics.dynamicRange) / 0.48, 0, 1);
+    const softnessNeed = clamp((0.68 - metrics.edgeSharpness) / 0.52, 0, 1);
+    const clarityNeed = clamp(0.35 + hazeNeed * 0.4 + softnessNeed * 0.35, 0.35, 1);
     const noiseGuard =
       metrics.noiseLevel > 0.36 ? clamp(1 - (metrics.noiseLevel - 0.36) / 0.52, 0.48, 1) : 1;
 
-    const rawClarity = lerp(0.18, 0.52, clamp(hazeNeed * 0.55 + softnessNeed * 0.45, 0, 1));
-    params.clarity = clamp(rawClarity * noiseGuard * profile.clarity * sClarity, 0, 0.86);
+    params.localContrast = clamp(
+      lerp(0.22, 0.44, clarityNeed) * noiseGuard * profile.localContrast * sClarity,
+      0,
+      0.72,
+    );
+    params.clarity = clamp(
+      lerp(0.28, 0.58, clarityNeed) * noiseGuard * profile.clarity * sClarity,
+      0,
+      0.98,
+    );
 
-    clarityMag = clamp(params.clarity / 0.62, 0, 1);
-    clarityDetail = `Structure +${Math.round(params.clarity * 100)}%`;
+    clarityMag = clamp((params.localContrast / 0.5 + params.clarity / 0.72) * 0.5, 0, 1);
+    clarityDetail = `3D Clarity +${Math.round(params.localContrast * 100)}%`;
     if (clarityMag >= 0.35 && headlineNotes.length < 3) {
-      headlineNotes.push('sculpted clarity');
+      headlineNotes.push('sculpted 3D clarity');
     }
   }
   badges.push({
@@ -493,17 +534,22 @@ export function solveEnhancementRecipe(
   let sharpMag = 0;
 
   if (sSharp > 0) {
-    const softnessNeed = clamp((0.72 - metrics.edgeSharpness) / 0.6, 0, 1);
+    const softnessNeed = clamp((0.78 - metrics.edgeSharpness) / 0.58, 0.25, 1);
     const noiseGuard =
-      metrics.noiseLevel > 0.24 ? clamp(1 - (metrics.noiseLevel - 0.24) / 0.65, 0.4, 1) : 1;
+      metrics.noiseLevel > 0.24 ? clamp(1 - (metrics.noiseLevel - 0.24) / 0.65, 0.42, 1) : 1;
 
-    const rawMicro = lerp(0.12, 0.38, softnessNeed);
-    params.microDetail = clamp(rawMicro * noiseGuard * profile.detail * sSharp, 0, 0.68);
+    params.microDetail = clamp(
+      lerp(0.22, 0.46, softnessNeed) * noiseGuard * profile.detail * sSharp,
+      0,
+      0.82,
+    );
+    params.sharpness = clamp(
+      lerp(0.34, 0.62, softnessNeed) * noiseGuard * profile.sharp * sSharp,
+      0,
+      0.95,
+    );
 
-    const rawSharp = lerp(0.22, 0.62, softnessNeed);
-    params.sharpness = clamp(rawSharp * noiseGuard * profile.sharp * sSharp, 0, 0.86);
-
-    sharpMag = clamp(params.sharpness / 0.68, 0, 1);
+    sharpMag = clamp(params.sharpness / 0.72, 0, 1);
     sharpDetail = `Crisp detail +${Math.round(params.sharpness * 100)}%`;
     if (sharpMag >= 0.35 && headlineNotes.length < 4) {
       headlineNotes.push('razor-sharp detail');
@@ -516,7 +562,7 @@ export function solveEnhancementRecipe(
     magnitude: sSharp > 0 ? classifyMagnitude(sharpMag) : 'none',
   });
 
-  // 6. Adaptive Denoise (hqdn3d) + Compression Debanding (deband)
+  // 6. Adaptive Denoise (hqdn3d) + Codec Mosquito Pre-Polish + Compression Debanding (deband)
   let denoiseDetail = 'Off';
   let denoiseMag = 0;
 
@@ -524,12 +570,12 @@ export function solveEnhancementRecipe(
     const forceCleanup = presetKey === 'lowlight';
     if (metrics.noiseLevel > 0.06 || forceCleanup) {
       const nAmt = clamp((metrics.noiseLevel - 0.06) / 0.7, forceCleanup ? 0.24 : 0.12, 1);
-      params.denoise.lumaSpatial = clamp(lerp(0.55, 3.1, nAmt) * profile.denoise * sDenoise, 0, 5.2);
-      params.denoise.chromaSpatial = clamp(lerp(0.45, 2.4, nAmt) * profile.denoise * sDenoise, 0, 4.0);
-      params.denoise.lumaTemporal = clamp(lerp(0.75, 3.8, nAmt) * profile.denoise * sDenoise, 0, 6.2);
-      params.denoise.chromaTemporal = clamp(lerp(0.55, 2.8, nAmt) * profile.denoise * sDenoise, 0, 4.6);
+      params.denoise.lumaSpatial = clamp(lerp(0.65, 3.4, nAmt) * profile.denoise * sDenoise, 0, 5.6);
+      params.denoise.chromaSpatial = clamp(lerp(0.55, 2.6, nAmt) * profile.denoise * sDenoise, 0, 4.4);
+      params.denoise.lumaTemporal = clamp(lerp(0.85, 4.1, nAmt) * profile.denoise * sDenoise, 0, 6.6);
+      params.denoise.chromaTemporal = clamp(lerp(0.65, 3.1, nAmt) * profile.denoise * sDenoise, 0, 5.0);
 
-      params.deband = clamp(lerp(0.011, 0.022, nAmt) * profile.deband * sDenoise, 0.008, 0.026);
+      params.deband = clamp(lerp(0.012, 0.024, nAmt) * profile.deband * sDenoise, 0.008, 0.028);
 
       denoiseMag = clamp(nAmt * profile.denoise * sDenoise, 0, 1);
       denoiseDetail =
@@ -542,10 +588,14 @@ export function solveEnhancementRecipe(
         headlineNotes.push('cleaned grain & banding');
       }
     } else {
-      // Even clean 8-bit/web clips benefit from gentle debanding in skies & gradients
-      params.deband = clamp(0.011 * profile.deband * sDenoise, 0.006, 0.018);
-      denoiseDetail = 'Sky/gradient deband';
-      denoiseMag = clamp(0.18 * profile.deband * sDenoise, 0, 1);
+      // Gentle codec mosquito-noise pre-polish + deband so 3D clarity and CAS never amplify H.264 artifacts
+      params.denoise.lumaSpatial = clamp(0.45 * profile.denoise * sDenoise, 0, 1.2);
+      params.denoise.chromaSpatial = clamp(0.65 * profile.denoise * sDenoise, 0, 1.5);
+      params.denoise.lumaTemporal = clamp(0.75 * profile.denoise * sDenoise, 0, 1.8);
+      params.denoise.chromaTemporal = clamp(0.85 * profile.denoise * sDenoise, 0, 1.8);
+      params.deband = clamp(0.012 * profile.deband * sDenoise, 0.006, 0.02);
+      denoiseDetail = 'Codec polish + deband';
+      denoiseMag = clamp(0.2 * profile.deband * sDenoise, 0, 1);
     }
   }
   badges.push({
@@ -556,11 +606,11 @@ export function solveEnhancementRecipe(
   });
 
   const filterChain = buildFfmpegFilterChain(params);
-  const summaryHeadline = formatHeadline(profile.label, headlineNotes, settings.strength);
+  const summaryHeadline = formatHeadline(profile.label, headlineNotes, clampedStrength);
 
   return {
     settings: {
-      strength: clamp(settings.strength, 0, 100),
+      strength: clampedStrength,
       preset: presetKey,
       overrides: {
         enabled: { ...settings.overrides.enabled },
@@ -575,7 +625,7 @@ export function solveEnhancementRecipe(
 }
 
 function formatHeadline(presetLabel: string, notes: string[], strength: number): string {
-  const pct = Math.round(clamp(strength, 0, 100));
+  const pct = Math.round(clamp(strength, 0, MAX_STRENGTH));
   if (notes.length === 0) {
     return `${presetLabel} look applied at ${pct}% strength across tone, color, clarity, and detail.`;
   }

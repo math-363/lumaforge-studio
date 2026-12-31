@@ -6,7 +6,7 @@ export type EnhancementPillarKey =
   | 'sharpness'
   | 'denoise';
 
-export type EnhancementPreset = 'supercharge' | 'natural' | 'cinema' | 'lowlight';
+export type EnhancementPreset = 'supercharge' | 'ultra' | 'cinema' | 'lowlight' | 'natural';
 export type UpscaleTarget = 'original' | '1080p' | '4k';
 
 export type ExportQuality = 'compact' | 'balanced' | 'maximum';
@@ -113,6 +113,7 @@ export interface ComputedFilterParams {
     bh: number;
   };
   vibrance: number;
+  localContrast: number;
   clarity: number;
   microDetail: number;
   sharpness: number;
@@ -135,6 +136,13 @@ export interface EnhancementRecipe {
   summaryHeadline: string;
 }
 
+export interface PreviewDeltaStats {
+  lumaDeltaPct: number;
+  contrastGainPct: number;
+  colorGainPct: number;
+  detailGainPct: number;
+}
+
 export interface PreviewFrameResult {
   timestampSec: number;
   originalDataUrl: string;
@@ -142,6 +150,13 @@ export interface PreviewFrameResult {
   renderMs: number;
   width: number;
   height: number;
+  deltaStats?: PreviewDeltaStats;
+}
+
+export interface MotionPreviewResult {
+  videoDataUrl: string;
+  durationSec: number;
+  renderMs: number;
 }
 
 export interface AnalyzeVideoResult {
@@ -214,7 +229,13 @@ export interface LumaForgeApi {
     filePath: string,
     timestampSec: number,
     recipe: EnhancementRecipe,
+    upscale?: UpscaleTarget,
   ) => Promise<PreviewFrameResult>;
+  renderMotionPreview: (
+    filePath: string,
+    timestampSec: number,
+    recipe: EnhancementRecipe,
+  ) => Promise<MotionPreviewResult>;
   exportVideo: (request: ExportRequest) => Promise<ExportResult>;
   cancelExport: () => Promise<boolean>;
   revealInFileManager: (filePath: string) => Promise<void>;

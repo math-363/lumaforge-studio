@@ -14,11 +14,13 @@ import type {
   ExportCodec,
   ExportRequest,
 } from '../../shared/types';
-import { renderPreviewPair } from '../engines/previewRenderer';
+import { renderMotionPreview, renderPreviewPair } from '../engines/previewRenderer';
 import { getToolStatusReport } from '../engines/toolResolver';
 import { analyzeVideo } from '../engines/videoAnalyzer';
 import { cancelActiveExport, exportEnhancedVideo } from '../engines/videoExporter';
 import { probeVideo } from '../engines/videoProbe';
+
+const analyzedHdrByPath = new Map<string, boolean>();
 
 export function registerIpcHandlers(): void {
   ipcMain.handle('tools:status', async () => getToolStatusReport());
@@ -65,6 +67,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('video:analyze', async (_event, filePath: string): Promise<AnalyzeVideoResult> => {
     const probe = await probeVideo(filePath);
+    analyzedHdrByPath.set(filePath, probe.isHdr);
     const metrics = await analyzeVideo(filePath, probe);
     const recipe = solveEnhancementRecipe(
       metrics,
@@ -74,7 +77,13 @@ export function registerIpcHandlers(): void {
       metrics.sampleTimestampsSec.length > 0
         ? metrics.sampleTimestampsSec[Math.floor(metrics.sampleTimestampsSec.length / 2)]
         : Math.max(0, probe.durationSec * 0.5);
-    const preview = await renderPreviewPair(filePath, initialTimestamp, recipe);
+    const preview = await renderPreviewPair(
+      filePath,
+      initialTimestamp,
+      recipe,
+      'original',
+      probe.isHdr,
+    );
     const suggestedOutputPath = suggestEnhancedOutputPath(filePath, 'h264');
 
     return {
@@ -88,8 +97,23 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(
     'video:preview',
+    async (
+      _event,
+      filePath: string,
+      timestampSec: number,
+      recipe: EnhancementRecipe,
+      upscale?: 'original' | '1080p' | '4k',
+    ) => {
+      const isHdr = analyzedHdrByPath.get(filePath) ?? false;
+      return renderPreviewPair(filePath, timestampSec, recipe, upscale ?? 'original', isHdr);
+    },
+  );
+
+  ipcMain.handle(
+    'video:motionPreview',
     async (_event, filePath: string, timestampSec: number, recipe: EnhancementRecipe) => {
-      return renderPreviewPair(filePath, timestampSec, recipe);
+      const isHdr = analyzedHdrByPath.get(filePath) ?? false;
+      return renderMotionPreview(filePath, timestampSec, recipe, isHdr);
     },
   );
 

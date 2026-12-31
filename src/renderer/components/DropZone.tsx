@@ -18,8 +18,8 @@ export const DropZone: React.FC<DropZoneProps> = ({ isDragging, onChooseVideo })
     >
       <div className="dropzone-inner">
         <div className="telemetry-strip" aria-label="Engine telemetry">
-          <span>NET.AR // LUMAFORGE-BOT v1.1</span>
-          <span>ENGINE: AUTO-LUMA + DEBAND + CAS + LANCZOS</span>
+          <span>NET.AR // LUMAFORGE-BOT v2.0</span>
+          <span>ENGINE: 3D-CLARITY + DEBAND + CAS + LANCZOS</span>
           <span className="telemetry-brand telemetry-accent-pink">
             <MosaicSystemsMark size={18} />
             <span>BY MOSAIC SYSTEMS</span>
@@ -35,9 +35,9 @@ export const DropZone: React.FC<DropZoneProps> = ({ isDragging, onChooseVideo })
             <p className="dropzone-subtitle">
               Drop any <span className="code-pill">MP4</span>,{' '}
               <span className="code-pill">MOV</span>, or{' '}
-              <span className="code-pill">10-bit HDR</span> clip. LumaForge Studio
+              <span className="code-pill">10-bit HDR</span> clip. LumaForge Studio v2.0
               automatically calibrates lighting, levels contrast, color balance,
-              debanding, micro-detail, and sharpness — 100% locally on your Mac.
+              3D local contrast, debanding, micro-detail, and sharpness — 100% locally on your Mac.
             </p>
             <div className="hero-cta-row">
               <div className="btn-primary-wrap">
@@ -65,12 +65,12 @@ export const DropZone: React.FC<DropZoneProps> = ({ isDragging, onChooseVideo })
           >
             <ArCornerReticles />
             <div className="launcher-card-head">
-              <span className="launcher-index">[01] SUPERCHARGE_AI</span>
+              <span className="launcher-index">[01] SUPERCHARGE_V2</span>
               <Zap size={18} className="launcher-icon" aria-hidden="true" />
             </div>
             <span className="launcher-title">Supercharge Auto-Grade</span>
             <p className="launcher-desc">
-              Bold dehaze, 6-point levels curve, multi-scale clarity, deband, and halo-free CAS sharpness.
+              Bold dehaze, 6-point levels curve, wide-radius 3D clarity, deband, and halo-free CAS sharpness.
             </p>
           </button>
 
@@ -86,23 +86,23 @@ export const DropZone: React.FC<DropZoneProps> = ({ isDragging, onChooseVideo })
             </div>
             <span className="launcher-title">Cinema &amp; 10-Bit HDR</span>
             <p className="launcher-desc">
-              Deep contrast, rich vibrance, cool-shadow / warm-highlight split tone, and Rec.709 color output.
+              Deep contrast, rich vibrance, cool-shadow / warm-highlight split tone, and safe Hable HDR tone mapping.
             </p>
           </button>
 
           <button
             type="button"
             className="launcher-card card-pink"
-            onClick={() => onChooseVideo('supercharge', '1080p')}
+            onClick={() => onChooseVideo('ultra', '1080p')}
           >
             <ArCornerReticles />
             <div className="launcher-card-head">
-              <span className="launcher-index">[03] UPSCALE_4K</span>
+              <span className="launcher-index">[03] ULTRA_UPSCALE</span>
               <Maximize2 size={18} className="launcher-icon" aria-hidden="true" />
             </div>
-            <span className="launcher-title">Supercharge + 1080p/4K</span>
+            <span className="launcher-title">Ultra Crisp + 1080p/4K</span>
             <p className="launcher-desc">
-              Clean grain and banding first, then smart Lanczos upscale to crisp 1080p HD (switchable to 4K).
+              Maximum optical punch with pre-scale cleanup and smart Lanczos upscale to 1080p HD or 4K UHD.
             </p>
           </button>
         </div>

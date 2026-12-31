@@ -107,10 +107,12 @@ async function probeVersion(binaryPath: string): Promise<string | undefined> {
 
 const toolCache = new Map<MediaToolKey, ToolBinaryStatus>();
 let encoderCache: EncoderAvailability | null = null;
+let filterCapCache: { zscaleTonemap: boolean } | null = null;
 
 export function clearToolCache(): void {
   toolCache.clear();
   encoderCache = null;
+  filterCapCache = null;
 }
 
 export async function resolveMediaTool(tool: MediaToolKey): Promise<ToolBinaryStatus> {
@@ -193,6 +195,27 @@ export async function detectAvailableEncoders(
     return detected;
   } catch {
     return fallback;
+  }
+}
+
+export async function detectFilterCapabilities(
+  ffmpegPath?: string,
+): Promise<{ zscaleTonemap: boolean }> {
+  if (filterCapCache) return filterCapCache;
+
+  try {
+    const bin = ffmpegPath ?? (await requireMediaToolPath('ffmpeg'));
+    const { stdout, stderr } = await execFileAsync(bin, ['-hide_banner', '-filters'], {
+      timeout: 8000,
+    });
+    const output = `${stdout}\n${stderr}`;
+    const detected = {
+      zscaleTonemap: /\bzscale\b/.test(output) && /\btonemap\b/.test(output),
+    };
+    filterCapCache = detected;
+    return detected;
+  } catch {
+    return { zscaleTonemap: false };
   }
 }
 

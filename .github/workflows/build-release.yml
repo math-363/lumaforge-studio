@@ -138,13 +138,13 @@ jobs:
             "$FFMPEG_BIN" -version | head -n 2
             "$FFPROBE_BIN" -version | head -n 2
             FILTERS="$("$FFMPEG_BIN" -hide_banner -filters 2>&1)"
-            for req in hqdn3d deband eq curves colorbalance vibrance unsharp cas; do
+            for req in hqdn3d deband eq curves colorbalance vibrance unsharp cas gblur blend split crop overlay drawbox; do
               echo "$FILTERS" | grep -qE "[[:space:]]${req}[[:space:]]" || {
                 echo "ERROR: Missing required FFmpeg filter: $req"
                 exit 1
               }
             done
-            echo "All required FFmpeg filters verified: hqdn3d deband eq curves colorbalance vibrance unsharp cas"
+            echo "All required FFmpeg filters verified: hqdn3d deband eq curves colorbalance vibrance unsharp cas gblur blend split crop overlay drawbox"
           else
             echo "Skipping cross-arch binary execution (Rosetta unavailable); Mach-O architecture verified via file."
           fi

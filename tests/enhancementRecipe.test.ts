@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PRESET,
   DEFAULT_STRENGTH,
+  MAX_STRENGTH,
   createDefaultEnhancementSettings,
   solveEnhancementRecipe,
 } from '../src/shared/enhancementRecipe';
@@ -51,8 +52,10 @@ function parseCurvePoints(filterChain: string): Array<[number, number]> {
 }
 
 describe('solveEnhancementRecipe', () => {
-  it('defaults to Supercharge preset and returns empty filterChain at 0% strength', () => {
+  it('defaults to Supercharge preset at 80% and returns empty filterChain at 0% strength', () => {
     expect(DEFAULT_PRESET).toBe('supercharge');
+    expect(DEFAULT_STRENGTH).toBe(80);
+    expect(MAX_STRENGTH).toBe(125);
     const recipe = solveEnhancementRecipe(
       makeMetrics({ medianLuma: 0.18, shadowRatio: 0.7 }),
       createDefaultEnhancementSettings(0),
@@ -61,9 +64,30 @@ describe('solveEnhancementRecipe', () => {
     expect(recipe.params.eq.gamma).toBe(1);
     expect(recipe.params.eq.contrast).toBe(1);
     expect(recipe.params.deband).toBe(0);
+    expect(recipe.params.localContrast).toBe(0);
     expect(recipe.params.sharpness).toBe(0);
     expect(recipe.params.microDetail).toBe(0);
     expect(recipe.params.clarity).toBe(0);
+  });
+
+  it('delivers bold visible gains even on normal moderately exposed real-world videos', () => {
+    const normal = makeMetrics({
+      meanLuma: 0.48,
+      medianLuma: 0.48,
+      dynamicRange: 0.88,
+      meanSaturation: 0.36,
+      edgeSharpness: 0.42,
+    });
+    const recipe = solveEnhancementRecipe(normal, createDefaultEnhancementSettings());
+    expect(recipe.params.eq.contrast).toBeGreaterThanOrEqual(1.16);
+    expect(recipe.params.vibrance).toBeGreaterThanOrEqual(0.28);
+    expect(recipe.params.localContrast).toBeGreaterThanOrEqual(0.25);
+    expect(recipe.params.clarity).toBeGreaterThanOrEqual(0.35);
+    expect(recipe.params.sharpness).toBeGreaterThanOrEqual(0.45);
+    expect(recipe.filterChain).toContain('split=3[lf0][lf1][lf2];');
+    expect(recipe.filterChain).toContain('gblur=sigma=22:planes=1');
+    expect(recipe.filterChain).toContain('blend=c0_mode=grainextract');
+    expect(recipe.filterChain).toContain('blend=c0_mode=overlay:c0_opacity=');
   });
 
   it('lifts dark shadows and increases gamma on underexposed videos', () => {
@@ -79,6 +103,7 @@ describe('solveEnhancementRecipe', () => {
     expect(recipe.params.curves.y22).toBeGreaterThan(0.24);
     expect(recipe.filterChain).toContain('eq=');
     expect(recipe.filterChain).toContain('curves=');
+    expect(recipe.filterChain).toContain('gblur=sigma=22:planes=1');
     expect(recipe.filterChain).toContain('unsharp=13:13:');
     expect(recipe.filterChain).toContain('unsharp=5:5:');
     expect(recipe.filterChain).toContain('cas=strength=');
@@ -123,7 +148,7 @@ describe('solveEnhancementRecipe', () => {
     expect(sharpIdx).toBeGreaterThan(debandIdx);
   });
 
-  it('scales enhancement intensity monotonically from 25% -> 75% -> 100%', () => {
+  it('scales enhancement intensity monotonically from 25% -> 75% -> 100% -> 125%', () => {
     const m = makeMetrics({
       medianLuma: 0.28,
       shadowRatio: 0.45,
@@ -134,16 +159,26 @@ describe('solveEnhancementRecipe', () => {
     const r25 = solveEnhancementRecipe(m, createDefaultEnhancementSettings(25));
     const r75 = solveEnhancementRecipe(m, createDefaultEnhancementSettings(75));
     const r100 = solveEnhancementRecipe(m, createDefaultEnhancementSettings(100));
+    const r125 = solveEnhancementRecipe(m, createDefaultEnhancementSettings(125));
 
     expect(r75.params.eq.gamma).toBeGreaterThan(r25.params.eq.gamma);
     expect(r100.params.eq.gamma).toBeGreaterThan(r75.params.eq.gamma);
+    expect(r125.params.eq.gamma).toBeGreaterThan(r100.params.eq.gamma);
+
+    expect(r75.params.localContrast).toBeGreaterThan(r25.params.localContrast);
+    expect(r100.params.localContrast).toBeGreaterThan(r75.params.localContrast);
+    expect(r125.params.localContrast).toBeGreaterThan(r100.params.localContrast);
+
     expect(r75.params.sharpness).toBeGreaterThan(r25.params.sharpness);
     expect(r100.params.sharpness).toBeGreaterThan(r75.params.sharpness);
+    expect(r125.params.sharpness).toBeGreaterThanOrEqual(r100.params.sharpness);
+
     expect(r75.params.vibrance).toBeGreaterThan(r25.params.vibrance);
     expect(r100.params.vibrance).toBeGreaterThan(r75.params.vibrance);
+    expect(r125.params.vibrance).toBeGreaterThanOrEqual(r100.params.vibrance);
   });
 
-  it('differentiates Supercharge, Natural Pro, Cinema HDR, and Low-Light Rescue look modes', () => {
+  it('differentiates Ultra Crisp, Supercharge, Natural Pro, Cinema HDR, and Low-Light Rescue modes', () => {
     const m = makeMetrics({
       medianLuma: 0.34,
       shadowRatio: 0.35,
@@ -153,11 +188,17 @@ describe('solveEnhancementRecipe', () => {
       edgeSharpness: 0.34,
       noiseLevel: 0.18,
     });
-    const superR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(75, 'supercharge'));
-    const natR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(75, 'natural'));
-    const cinR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(75, 'cinema'));
-    const lowR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(75, 'lowlight'));
+    const ultraR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(80, 'ultra'));
+    const superR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(80, 'supercharge'));
+    const natR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(80, 'natural'));
+    const cinR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(80, 'cinema'));
+    const lowR = solveEnhancementRecipe(m, createDefaultEnhancementSettings(80, 'lowlight'));
 
+    expect(ultraR.params.localContrast).toBeGreaterThan(superR.params.localContrast);
+    expect(ultraR.params.clarity).toBeGreaterThan(superR.params.clarity);
+    expect(ultraR.params.eq.contrast).toBeGreaterThan(superR.params.eq.contrast);
+
+    expect(superR.params.localContrast).toBeGreaterThan(natR.params.localContrast);
     expect(superR.params.clarity).toBeGreaterThan(natR.params.clarity);
     expect(superR.params.sharpness).toBeGreaterThan(natR.params.sharpness);
     expect(superR.params.vibrance).toBeGreaterThan(natR.params.vibrance);
@@ -170,7 +211,7 @@ describe('solveEnhancementRecipe', () => {
     expect(lowR.params.denoise.lumaTemporal).toBeGreaterThan(natR.params.denoise.lumaTemporal);
   });
 
-  it('respects individual disabled pillar overrides without affecting other pillars', () => {
+  it('respects individual disabled pillar overrides and per-pillar fine-tune bias sliders', () => {
     const m = makeMetrics({ medianLuma: 0.22, shadowRatio: 0.65, edgeSharpness: 0.25 });
     const settings = createDefaultEnhancementSettings(80);
     settings.overrides.enabled.lighting = false;
@@ -183,16 +224,29 @@ describe('solveEnhancementRecipe', () => {
     expect(recipe.params.microDetail).toBe(0);
     expect(recipe.params.clarity).toBeGreaterThan(0);
     expect(recipe.params.vibrance).toBeGreaterThan(0);
+
+    const sNeg = createDefaultEnhancementSettings(60, 'supercharge');
+    sNeg.overrides.bias = { clarity: -1 };
+    const sZero = createDefaultEnhancementSettings(60, 'supercharge');
+    sZero.overrides.bias = { clarity: 0 };
+    const sPos = createDefaultEnhancementSettings(60, 'supercharge');
+    sPos.overrides.bias = { clarity: 1 };
+
+    const rNeg = solveEnhancementRecipe(m, sNeg);
+    const rZero = solveEnhancementRecipe(m, sZero);
+    const rPos = solveEnhancementRecipe(m, sPos);
+    expect(rZero.params.localContrast).toBeGreaterThan(rNeg.params.localContrast);
+    expect(rPos.params.localContrast).toBeGreaterThan(rZero.params.localContrast);
   });
 
-  it('always emits strictly increasing x and monotonic non-decreasing y curve points', () => {
+  it('always emits strictly increasing x and monotonic non-decreasing y curve points even at 125% Ultra', () => {
     const extremes = [
       makeMetrics({ medianLuma: 0.05, shadowRatio: 0.99, p02Luma: 0, p98Luma: 0.3 }),
       makeMetrics({ medianLuma: 0.95, highlightRatio: 0.9, p02Luma: 0.6, p98Luma: 1 }),
       makeMetrics({ p02Luma: 0.35, p98Luma: 0.65, dynamicRange: 0.3 }),
     ];
     for (const m of extremes) {
-      const recipe = solveEnhancementRecipe(m, createDefaultEnhancementSettings(100, 'supercharge'));
+      const recipe = solveEnhancementRecipe(m, createDefaultEnhancementSettings(125, 'ultra'));
       const pts = parseCurvePoints(recipe.filterChain);
       expect(pts.length).toBeGreaterThanOrEqual(5);
       for (let i = 1; i < pts.length; i += 1) {
@@ -235,7 +289,6 @@ describe('filterGraph helpers', () => {
       height: 2160,
       didUpscale: false,
     });
-    // Portrait video keeps portrait aspect ratio
     expect(computeOutputDimensions(540, 960, '1080p')).toEqual({
       width: 1080,
       height: 1920,
@@ -243,10 +296,10 @@ describe('filterGraph helpers', () => {
     });
   });
 
-  it('places upscale filter after deband/denoise and before clarity/detail/cas', () => {
+  it('places upscale filter after deband/denoise and before 3D localContrast/clarity/detail/cas', () => {
     const recipe = solveEnhancementRecipe(
       makeMetrics({ noiseLevel: 0.3 }),
-      createDefaultEnhancementSettings(75, 'supercharge'),
+      createDefaultEnhancementSettings(80, 'supercharge'),
     );
     const chain = buildFfmpegFilterChain(recipe.params, {
       upscale: '1080p',
@@ -255,10 +308,12 @@ describe('filterGraph helpers', () => {
     });
     const denoiseIdx = chain.indexOf('hqdn3d=');
     const scaleIdx = chain.indexOf('scale=1920:1080:flags=lanczos');
+    const localContrastIdx = chain.indexOf('gblur=sigma=22:planes=1');
     const clarityIdx = chain.indexOf('unsharp=13:13:');
     const casIdx = chain.indexOf('cas=strength=');
     expect(scaleIdx).toBeGreaterThan(denoiseIdx);
-    expect(clarityIdx).toBeGreaterThan(scaleIdx);
+    expect(localContrastIdx).toBeGreaterThan(scaleIdx);
+    expect(clarityIdx).toBeGreaterThan(localContrastIdx);
     expect(casIdx).toBeGreaterThan(clarityIdx);
   });
 });

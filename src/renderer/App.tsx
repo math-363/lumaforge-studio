@@ -15,6 +15,7 @@ import type {
   ExportQuality,
   ExportResult,
   HardwareAccelerationMode,
+  MotionPreviewResult,
   PreviewFrameResult,
   ThemePreference,
   ToolStatusReport,
@@ -63,6 +64,7 @@ export const App: React.FC = () => {
   const [enabledPillars, setEnabledPillars] = useState<Record<EnhancementPillarKey, boolean>>(
     DEFAULT_ENABLED_PILLARS,
   );
+  const [pillarBiases, setPillarBiases] = useState<Partial<Record<EnhancementPillarKey, number>>>({});
   const [quality, setQuality] = useState<ExportQuality>('balanced');
   const [codec, setCodec] = useState<ExportCodec>('h264');
   const [upscale, setUpscale] = useState<UpscaleTarget>('original');
@@ -73,6 +75,8 @@ export const App: React.FC = () => {
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [isUpdatingPreview, setIsUpdatingPreview] = useState<boolean>(false);
+  const [motionPreview, setMotionPreview] = useState<MotionPreviewResult | null>(null);
+  const [isRenderingMotion, setIsRenderingMotion] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<ExportProgressEvent | null>(null);
   const [exportResult, setExportResult] = useState<ExportResult | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -123,8 +127,9 @@ export const App: React.FC = () => {
     if (!metrics) return null;
     const settings = createDefaultEnhancementSettings(strength, preset);
     settings.overrides.enabled = enabledPillars;
+    settings.overrides.bias = pillarBiases;
     return solveEnhancementRecipe(metrics, settings);
-  }, [metrics, strength, preset, enabledPillars]);
+  }, [metrics, strength, preset, enabledPillars, pillarBiases]);
 
   const loadVideoFile = useCallback(
     async (
@@ -147,10 +152,11 @@ export const App: React.FC = () => {
       setIsAnalyzing(true);
       setExportResult(null);
       setExportProgress(null);
+      setMotionPreview(null);
 
       try {
         const analyzed = await window.lumaForge.analyzeVideo(filePath);
-        skipNextAutoPreviewRef.current = nextPreset === DEFAULT_PRESET;
+        skipNextAutoPreviewRef.current = nextPreset === DEFAULT_PRESET && nextUpscale === 'original';
         setProbe(analyzed.probe);
         setMetrics(analyzed.metrics);
         setPreview(analyzed.preview);
@@ -159,10 +165,11 @@ export const App: React.FC = () => {
         setPreset(nextPreset);
         setUpscale(nextUpscale);
         setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
+        setPillarBiases({});
         if (analyzed.probe.isHdr) {
           pushToast(
             'info',
-            'HDR source detected. Enhanced preview and export target standard Rec.709 color.',
+            'HDR source detected. Preview & export apply Hable tone-mapping when supported by FFmpeg.',
           );
         }
       } catch (err) {
@@ -186,7 +193,7 @@ export const App: React.FC = () => {
     [isAnalyzing, exportProgress, loadVideoFile],
   );
 
-  // Debounced live preview update whenever strength, look mode, enabled modules, or scrubber timestamp change
+  // Debounced live preview update whenever strength, look mode, enabled modules, biases, upscale, or scrubber timestamp change
   useEffect(() => {
     if (!probe || !recipe) return;
 
@@ -194,6 +201,8 @@ export const App: React.FC = () => {
       skipNextAutoPreviewRef.current = false;
       return;
     }
+
+    setMotionPreview(null);
 
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
@@ -203,7 +212,7 @@ export const App: React.FC = () => {
       const reqId = ++previewReqIdRef.current;
       setIsUpdatingPreview(true);
       window.lumaForge
-        .renderPreview(probe.filePath, currentTimeSec, recipe)
+        .renderPreview(probe.filePath, currentTimeSec, recipe, upscale)
         .then((nextPreview) => {
           if (reqId === previewReqIdRef.current) {
             setPreview(nextPreview);
@@ -227,7 +236,29 @@ export const App: React.FC = () => {
         window.clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [probe, recipe, currentTimeSec, pushToast]);
+  }, [probe, recipe, currentTimeSec, upscale, pushToast]);
+
+  const handleToggleMotionPreview = useCallback(async () => {
+    if (!probe || !recipe) return;
+    if (motionPreview) {
+      setMotionPreview(null);
+      return;
+    }
+    setIsRenderingMotion(true);
+    try {
+      const clip = await window.lumaForge.renderMotionPreview(
+        probe.filePath,
+        currentTimeSec,
+        recipe,
+      );
+      setMotionPreview(clip);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      pushToast('error', `Motion preview error: ${msg}`);
+    } finally {
+      setIsRenderingMotion(false);
+    }
+  }, [probe, recipe, currentTimeSec, motionPreview, pushToast]);
 
   const handleExport = useCallback(async () => {
     if (!probe || !recipe || exportProgress) return;
@@ -280,15 +311,21 @@ export const App: React.FC = () => {
     setEnabledPillars((prev) => ({ ...prev, [pillar]: !prev[pillar] }));
   }, []);
 
+  const handlePillarBiasChange = useCallback((pillar: EnhancementPillarKey, bias: number) => {
+    setPillarBiases((prev) => ({ ...prev, [pillar]: bias }));
+  }, []);
+
   const handleResetAuto = useCallback(() => {
     setStrength(DEFAULT_STRENGTH);
     setPreset(DEFAULT_PRESET);
     setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
+    setPillarBiases({});
   }, []);
 
   const handleEnhanceAnother = useCallback(() => {
     setExportResult(null);
     setExportProgress(null);
+    setMotionPreview(null);
     setProbe(null);
     setMetrics(null);
     setPreview(null);
@@ -297,6 +334,7 @@ export const App: React.FC = () => {
     setPreset(DEFAULT_PRESET);
     setUpscale('original');
     setEnabledPillars({ ...DEFAULT_ENABLED_PILLARS });
+    setPillarBiases({});
   }, []);
 
   // Subscribe to export progress and native menu shortcuts
@@ -389,11 +427,11 @@ export const App: React.FC = () => {
             <div className="analyzing-card">
               <ArCornerReticles />
               <ArRadarScanner />
-              <span className="analyzing-kicker">AR.SCAN // LUMAFORGE ENGINE</span>
+              <span className="analyzing-kicker">AR.SCAN // LUMAFORGE ENGINE v2.0</span>
               <h2 className="analyzing-title">Analyzing video picture quality…</h2>
               <p className="analyzing-subtitle">
-                Measuring exposure, dynamic range, white balance, saturation, clarity, sharpness,
-                and sensor noise across sampled scenes.
+                Measuring 1:1 optical sharpness, sensor noise, dynamic range, white balance,
+                saturation, and exposure across sampled scenes.
               </p>
             </div>
           </section>
@@ -402,16 +440,20 @@ export const App: React.FC = () => {
             <BeforeAfterStage
               probe={probe}
               preview={preview}
+              motionPreview={motionPreview}
+              isRenderingMotion={isRenderingMotion}
               currentTimeSec={currentTimeSec}
               sampleTimestampsSec={metrics.sampleTimestampsSec}
               isUpdating={isUpdatingPreview}
               onSeek={setCurrentTimeSec}
+              onToggleMotionPreview={() => void handleToggleMotionPreview()}
             />
             <EnhancementDeck
               recipe={recipe}
               strength={strength}
               preset={preset}
               enabledPillars={enabledPillars}
+              pillarBiases={pillarBiases}
               quality={quality}
               codec={codec}
               upscale={upscale}
@@ -423,6 +465,7 @@ export const App: React.FC = () => {
               onPresetChange={setPreset}
               onResetAuto={handleResetAuto}
               onTogglePillar={handleTogglePillar}
+              onPillarBiasChange={handlePillarBiasChange}
               onQualityChange={setQuality}
               onCodecChange={setCodec}
               onUpscaleChange={setUpscale}
@@ -447,7 +490,7 @@ export const App: React.FC = () => {
           <span>MOSAIC SYSTEMS // VISUAL ENHANCEMENT DIVISION</span>
         </span>
         <span className="footer-right">
-          LUMAFORGE STUDIO v1.1 · 100% LOCAL · © 2026 MOSAIC SYSTEMS
+          LUMAFORGE STUDIO v2.0 · 100% LOCAL · © 2026 MOSAIC SYSTEMS
         </span>
       </footer>
 

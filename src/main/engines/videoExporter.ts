@@ -15,7 +15,12 @@ import type {
   UpscaleTarget,
   VideoProbeInfo,
 } from '../../shared/types';
-import { detectAvailableEncoders, requireMediaToolPath } from './toolResolver';
+import {
+  detectAvailableEncoders,
+  detectFilterCapabilities,
+  requireMediaToolPath,
+} from './toolResolver';
+import { HDR_TONEMAP_PREFIX } from './previewRenderer';
 
 let activeExportProc: ChildProcess | null = null;
 let exportCanceled = false;
@@ -51,20 +56,25 @@ function computeTargetBitrateKbps(
   const fpsFactor = Math.max(0.75, Math.min(2.0, (probe.fps || 30) / 30));
   const codecFactor = codec === 'hevc' ? 0.68 : 1.0;
 
-  let baseBpsPerPixel = 0.14;
-  if (quality === 'compact') baseBpsPerPixel = 0.085;
-  if (quality === 'maximum') baseBpsPerPixel = 0.24;
+  let baseBpsPerPixel = 0.22;
+  if (quality === 'compact') baseBpsPerPixel = 0.13;
+  if (quality === 'maximum') baseBpsPerPixel = 0.36;
 
   const estimatedKbps = Math.round((pixels * 30 * fpsFactor * baseBpsPerPixel * codecFactor) / 1000);
   const sourceKbps = probe.bitrateBps ? Math.round((probe.bitrateBps * codecFactor) / 1000) : 0;
 
   let target = estimatedKbps;
   if (sourceKbps > 0 && !outDims.didUpscale) {
-    const multiplier = quality === 'compact' ? 0.85 : quality === 'maximum' ? 1.65 : 1.2;
-    target = Math.max(estimatedKbps * 0.65, Math.min(estimatedKbps * 1.45, sourceKbps * multiplier));
+    const multiplier = quality === 'compact' ? 0.9 : quality === 'maximum' ? 1.8 : 1.35;
+    if (quality === 'compact') {
+      target = Math.max(estimatedKbps * 0.75, Math.min(estimatedKbps * 1.45, sourceKbps * multiplier));
+    } else {
+      // Never let a low-bitrate source drag balanced/maximum exports below clean detail headroom
+      target = Math.max(estimatedKbps, Math.min(estimatedKbps * 1.6, sourceKbps * multiplier));
+    }
   }
 
-  return Math.round(Math.max(1200, Math.min(95_000, target)));
+  return Math.round(Math.max(1800, Math.min(120_000, target)));
 }
 
 interface EncoderPlan {
@@ -110,7 +120,16 @@ function buildEncoderPlan(
       encoder: 'h264_videotoolbox',
       label: 'Apple VideoToolbox H.264',
       isHardware: true,
-      args: ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', `${kbps}k`],
+      args: [
+        '-c:v',
+        'h264_videotoolbox',
+        '-allow_sw',
+        '1',
+        '-profile:v',
+        'high',
+        '-b:v',
+        `${kbps}k`,
+      ],
     };
   }
 
@@ -131,7 +150,7 @@ function buildEncoderPlan(
     encoder: 'libx264',
     label: 'Software x264 (H.264)',
     isHardware: false,
-    args: ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf)],
+    args: ['-c:v', 'libx264', '-profile:v', 'high', '-preset', preset, '-crf', String(crf)],
   };
 }
 
@@ -157,17 +176,24 @@ function runSingleExportAttempt(
   request: ExportRequest,
   tempPath: string,
   plan: EncoderPlan,
+  useHdrTonemap: boolean,
   onProgress: (event: ExportProgressEvent) => void,
 ): Promise<{ ok: boolean; errorText: string }> {
   return new Promise((resolve) => {
     const needsEvenDims =
       request.probe.width % 2 !== 0 || request.probe.height % 2 !== 0;
-    const filterChain = buildFfmpegFilterChain(request.recipe.params, {
+    const rawFilterChain = buildFfmpegFilterChain(request.recipe.params, {
       ensureEvenDimensions: needsEvenDims,
       upscale: request.upscale,
       sourceWidth: request.probe.width,
       sourceHeight: request.probe.height,
     });
+
+    const filterChain = useHdrTonemap
+      ? rawFilterChain
+        ? `${HDR_TONEMAP_PREFIX}${rawFilterChain}`
+        : HDR_TONEMAP_PREFIX.slice(0, -1)
+      : rawFilterChain;
 
     const args: string[] = [
       '-y',
@@ -183,7 +209,7 @@ function runSingleExportAttempt(
     }
 
     args.push(...plan.args, '-pix_fmt', 'yuv420p');
-    if (request.probe.isHdr) {
+    if (useHdrTonemap) {
       args.push(
         '-color_primaries',
         'bt709',
@@ -313,6 +339,10 @@ export async function exportEnhancedVideo(
 
   const ffmpegPath = await requireMediaToolPath('ffmpeg');
   const encoders = await detectAvailableEncoders(ffmpegPath);
+  const filterCaps = request.probe.isHdr
+    ? await detectFilterCapabilities(ffmpegPath)
+    : { zscaleTonemap: false };
+  const useHdrTonemap = Boolean(request.probe.isHdr && filterCaps.zscaleTonemap);
 
   const outDir = path.dirname(request.outputPath);
   await fs.mkdir(outDir, { recursive: true });
@@ -324,7 +354,14 @@ export async function exportEnhancedVideo(
   let usedHardwareFallback = false;
 
   try {
-    let attempt = await runSingleExportAttempt(ffmpegPath, request, tempPath, plan, onProgress);
+    let attempt = await runSingleExportAttempt(
+      ffmpegPath,
+      request,
+      tempPath,
+      plan,
+      useHdrTonemap,
+      onProgress,
+    );
 
     if (exportCanceled) {
       await fs.unlink(tempPath).catch(() => undefined);
@@ -336,7 +373,14 @@ export async function exportEnhancedVideo(
       await fs.unlink(tempPath).catch(() => undefined);
       plan = buildEncoderPlan(request, encoders, true);
       usedHardwareFallback = true;
-      attempt = await runSingleExportAttempt(ffmpegPath, request, tempPath, plan, onProgress);
+      attempt = await runSingleExportAttempt(
+        ffmpegPath,
+        request,
+        tempPath,
+        plan,
+        useHdrTonemap,
+        onProgress,
+      );
     }
 
     if (exportCanceled) {

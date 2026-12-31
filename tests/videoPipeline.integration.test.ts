@@ -11,6 +11,7 @@ import {
 } from '../src/shared/enhancementRecipe';
 import {
   cleanupPreviewCache,
+  renderMotionPreview,
   renderPreviewPair,
 } from '../src/main/engines/previewRenderer';
 import { requireMediaToolPath } from '../src/main/engines/toolResolver';
@@ -432,5 +433,22 @@ describe('end-to-end FFmpeg video enhancement pipeline', () => {
     const outProbe = await probeVideo(outputPath);
     expect(outProbe.width).toBe(1920);
     expect(outProbe.height).toBe(1080);
+  }, 60_000);
+
+  it('renders a looping split-screen H.264 motion preview clip via filter_complex', async () => {
+    const probe = await probeVideo(defectiveVideoPath);
+    const metrics = await analyzeVideo(defectiveVideoPath, probe);
+    const recipe = solveEnhancementRecipe(
+      metrics,
+      createDefaultEnhancementSettings(DEFAULT_STRENGTH, 'supercharge'),
+    );
+
+    const preview = await renderPreviewPair(defectiveVideoPath, 1.0, recipe, 'original', false);
+    expect(preview.deltaStats).toBeDefined();
+
+    const motion = await renderMotionPreview(defectiveVideoPath, 1.0, recipe, false);
+    expect(motion.videoDataUrl.startsWith('data:video/mp4;base64,')).toBe(true);
+    expect(motion.videoDataUrl.length).toBeGreaterThan(2000);
+    expect(motion.durationSec).toBeGreaterThan(0);
   }, 60_000);
 });

@@ -1,9 +1,10 @@
 import React from 'react';
-import { ChevronRight, Download, Sparkles, Zap } from 'lucide-react';
+import { ChevronRight, Download, Flame, Sparkles, Zap } from 'lucide-react';
 import {
   DEFAULT_PRESET,
   DEFAULT_STRENGTH,
   ENHANCEMENT_PRESETS,
+  MAX_STRENGTH,
 } from '../../shared/enhancementRecipe';
 import type {
   EnhancementPillarKey,
@@ -20,6 +21,7 @@ interface EnhancementDeckProps {
   strength: number;
   preset: EnhancementPreset;
   enabledPillars: Record<EnhancementPillarKey, boolean>;
+  pillarBiases: Partial<Record<EnhancementPillarKey, number>>;
   quality: ExportQuality;
   codec: ExportCodec;
   upscale: UpscaleTarget;
@@ -31,6 +33,7 @@ interface EnhancementDeckProps {
   onPresetChange: (preset: EnhancementPreset) => void;
   onResetAuto: () => void;
   onTogglePillar: (pillar: EnhancementPillarKey) => void;
+  onPillarBiasChange: (pillar: EnhancementPillarKey, bias: number) => void;
   onQualityChange: (quality: ExportQuality) => void;
   onCodecChange: (codec: ExportCodec) => void;
   onUpscaleChange: (upscale: UpscaleTarget) => void;
@@ -53,6 +56,7 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
   strength,
   preset,
   enabledPillars,
+  pillarBiases,
   quality,
   codec,
   upscale,
@@ -64,6 +68,7 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
   onPresetChange,
   onResetAuto,
   onTogglePillar,
+  onPillarBiasChange,
   onQualityChange,
   onCodecChange,
   onUpscaleChange,
@@ -72,11 +77,13 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
   onExport,
 }) => {
   const anyDisabled = PILLAR_LABELS.some((p) => !enabledPillars[p.key]);
+  const anyBiased = PILLAR_LABELS.some((p) => Math.abs(pillarBiases[p.key] ?? 0) > 0.01);
   const isModified =
-    strength !== DEFAULT_STRENGTH || preset !== DEFAULT_PRESET || anyDisabled;
+    strength !== DEFAULT_STRENGTH || preset !== DEFAULT_PRESET || anyDisabled || anyBiased;
 
   const upscaleSuffix =
     upscale === '4k' ? ' · 4K Upscale' : upscale === '1080p' ? ' · 1080p Upscale' : '';
+  const fillPct = Math.max(0, Math.min(100, (strength / MAX_STRENGTH) * 100));
 
   return (
     <section className="enhancement-deck" aria-label="Enhancement controls">
@@ -113,6 +120,7 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
               onClick={() => onPresetChange(item.key)}
             >
               {item.key === 'supercharge' && <Zap size={12} aria-hidden="true" />}
+              {item.key === 'ultra' && <Flame size={12} aria-hidden="true" />}
               <span>{item.label}</span>
             </button>
           );
@@ -149,18 +157,19 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
             type="range"
             className="strength-slider"
             min={0}
-            max={100}
+            max={MAX_STRENGTH}
             step={1}
             value={strength}
-            style={{ '--fill-pct': `${strength}%` } as React.CSSProperties}
+            style={{ '--fill-pct': `${fillPct}%` } as React.CSSProperties}
             onChange={(e) => onStrengthChange(Number(e.target.value))}
           />
 
           <div className="strength-ticks" aria-hidden="true">
             <span>0% Original</span>
-            <span>40% Subtle</span>
-            <span>75% Auto</span>
-            <span>100% Max</span>
+            <span>50% Subtle</span>
+            <span>80% Auto</span>
+            <span>100% Bold</span>
+            <span>125% Overdrive</span>
           </div>
         </div>
 
@@ -192,20 +201,37 @@ export const EnhancementDeck: React.FC<EnhancementDeckProps> = ({
 
         <div className="options-body">
           <div>
-            <div className="options-block-title">Enhancement Modules</div>
-            <div className="pillar-pills">
+            <div className="options-block-title">Enhancement Modules &amp; Bias</div>
+            <div className="pillar-sliders-grid">
               {PILLAR_LABELS.map(({ key, label }) => {
                 const active = enabledPillars[key];
+                const bias = pillarBiases[key] ?? 0;
+                const biasPct = Math.round(bias * 100);
                 return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`pillar-pill${active ? ' active' : ''}`}
-                    aria-pressed={active}
-                    onClick={() => onTogglePillar(key)}
-                  >
-                    <span>{label}</span>
-                  </button>
+                  <div key={key} className={`pillar-control-row${active ? '' : ' is-disabled'}`}>
+                    <button
+                      type="button"
+                      className={`pillar-pill${active ? ' active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => onTogglePillar(key)}
+                    >
+                      <span>{label}</span>
+                    </button>
+                    <input
+                      type="range"
+                      className="pillar-bias-slider"
+                      aria-label={`${label} fine-tune bias`}
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      value={bias}
+                      disabled={!active}
+                      onChange={(e) => onPillarBiasChange(key, Number(e.target.value))}
+                    />
+                    <span className="pillar-bias-readout">
+                      {biasPct >= 0 ? `+${biasPct}%` : `${biasPct}%`}
+                    </span>
+                  </div>
                 );
               })}
             </div>

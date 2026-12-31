@@ -156,10 +156,11 @@ export function buildFfmpegFilterChain(
   const hasVibrance = Math.abs(params.vibrance) > 0.004;
   const hasRgbStage = hasCurves || hasBalance || hasVibrance;
 
+  const hasLocalContrast = params.localContrast > 0.015;
   const hasClarity = Math.abs(params.clarity) > 0.01;
   const hasMicroDetail = params.microDetail > 0.01;
   const hasSharpness = params.sharpness > 0.01;
-  const hasPostYuvStage = hasClarity || hasMicroDetail || hasSharpness;
+  const hasPostYuvStage = hasLocalContrast || hasClarity || hasMicroDetail || hasSharpness;
 
   if (!hasDenoise && !hasDeband && !hasEq && !hasRgbStage && !hasPostYuvStage) {
     return scaleFilter;
@@ -246,27 +247,41 @@ export function buildFfmpegFilterChain(
   }
 
   if (hasVibrance) {
-    stages.push(`vibrance=intensity=${formatFilterNum(clamp(params.vibrance, -0.8, 0.9), 4)}`);
+    stages.push(`vibrance=intensity=${formatFilterNum(clamp(params.vibrance, -0.8, 1.15), 4)}`);
   }
 
   if (hasRgbStage && hasPostYuvStage) {
+    // Ensures plane 0 (c0) is YUV luma Y rather than gbrp green before local contrast / sharpening
     stages.push('format=yuv420p');
   }
 
+  const postStages: string[] = [];
+
   if (hasClarity) {
-    // Wide-radius separable luma unsharp enhances dramatic local midtone contrast ("clarity")
-    stages.push(`unsharp=13:13:${formatFilterNum(clamp(params.clarity, -0.5, 1.1), 3)}:3:3:0`);
+    // Wide-radius separable luma unsharp enhances local midtone structure ("clarity")
+    postStages.push(`unsharp=13:13:${formatFilterNum(clamp(params.clarity, -0.5, 1.25), 3)}:3:3:0`);
   }
 
   if (hasMicroDetail) {
     // Fine 5x5 luma unsharp restores crisp texture and optical micro-definition
-    stages.push(`unsharp=5:5:${formatFilterNum(clamp(params.microDetail, 0, 1.0), 3)}:3:3:0`);
+    postStages.push(`unsharp=5:5:${formatFilterNum(clamp(params.microDetail, 0, 1.1), 3)}:3:3:0`);
   }
 
   if (hasSharpness) {
     // Contrast-Adaptive Sharpening delivers clean, halo-free edge definition
-    stages.push(`cas=strength=${formatFilterNum(clamp(params.sharpness, 0, 0.95), 3)}`);
+    postStages.push(`cas=strength=${formatFilterNum(clamp(params.sharpness, 0, 0.96), 3)}`);
   }
 
-  return stages.join(',');
+  if (hasLocalContrast) {
+    const lc = formatFilterNum(clamp(params.localContrast, 0.02, 0.75), 3);
+    const preChain = stages.join(',');
+    const localContrastGraph =
+      `split=3[lf0][lf1][lf2];` +
+      `[lf2]gblur=sigma=22:planes=1[lfb];` +
+      `[lf1][lfb]blend=c0_mode=grainextract[lfhp];` +
+      `[lf0][lfhp]blend=c0_mode=overlay:c0_opacity=${lc}`;
+    return `${preChain},${localContrastGraph}${postStages.length > 0 ? ',' + postStages.join(',') : ''}`;
+  }
+
+  return [...stages, ...postStages].join(',');
 }
